@@ -1,0 +1,13 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="17" height="30" viewBox="0 0 17 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Local runtime indicator" clip-path="url(#clip0_0_190)">
+<g id="plug icon">
+<path id="Vector" d="M6.375 2.125V4.95833M6.375 4.95833H4.95833V7.79167C4.95833 8.73097 5.33147 9.63181 5.99566 10.296C6.65986 10.9602 7.56069 11.3333 8.5 11.3333M6.375 4.95833H10.625M10.625 2.125V4.95833M10.625 4.95833H12.0417V7.79167C12.0417 8.73097 11.6685 9.63181 11.0043 10.296C10.3401 10.9602 9.43931 11.3333 8.5 11.3333M8.5 11.3333V14.875" stroke-width="1.16875" stroke-linecap="round" stroke-linejoin="round" stroke="#A7A5BD"/>
+</g>
+<circle id="Status indicator" cx="8.5" cy="27.5" r="2.5" fill="#65DFC1"/>
+</g>
+<defs>
+<clipPath id="clip0_0_190">
+<rect width="17" height="30" fill="white"/>
+</clipPath>
+</defs>
+</svg>

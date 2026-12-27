@@ -72,19 +72,29 @@ function stripExt(name: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-function parseFrontmatterName(content: string): string | null {
+function parseFrontmatterField(content: string, field: string): string | null {
   const lines = content.split(/\r?\n/);
   if (lines[0]?.trim() !== "---") {
     return null;
   }
+  const prefix = `${field}:`;
   for (let i = 1; i < lines.length; i++) {
     if (lines[i].trim() === "---") {
       break;
     }
-    const m = lines[i].match(/^name:\s*(.+?)\s*$/);
-    if (m) {
-      return m[1].trim().replace(/^["']|["']$/g, "");
+    if (!lines[i].startsWith(prefix)) {
+      continue;
     }
+    const value = lines[i].slice(prefix.length).trim();
+    // YAML block scalar (`>` / `|`): the value is the indented lines below.
+    if (/^[>|][+-]?$/.test(value)) {
+      const block: string[] = [];
+      for (let j = i + 1; j < lines.length && /^(\s+|$)/.test(lines[j]); j++) {
+        block.push(lines[j].trim());
+      }
+      return block.join(" ").trim() || null;
+    }
+    return value.replace(/^["']|["']$/g, "") || null;
   }
   return null;
 }
@@ -160,6 +170,31 @@ export async function listSkills(): Promise<ExtensionEntry[]> {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+export type SkillSummary = {
+  name: string;
+  version: string | null;
+  description: string | null;
+};
+
+export async function listSkillSummaries(): Promise<SkillSummary[]> {
+  const entries = await listSkills();
+  return Promise.all(
+    entries.map(async ({ name }) => {
+      try {
+        const content = await readSkill(name);
+        return {
+          name,
+          version: parseFrontmatterField(content, "version"),
+          description: parseFrontmatterField(content, "description"),
+        };
+      } catch {
+        // A skill with an unreadable SKILL.md should still be listed.
+        return { name, version: null, description: null };
+      }
+    }),
+  );
+}
+
 export async function deleteSkill(name: string): Promise<void> {
   validateName(name);
   const dir = await skillsDir();
@@ -212,7 +247,7 @@ export async function importSkill(
       name = opts.newName;
     } else {
       const content = await readTextFile(await join(skillRoot, "SKILL.md"));
-      const fromFrontmatter = parseFrontmatterName(content);
+      const fromFrontmatter = parseFrontmatterField(content, "name");
       name = fromFrontmatter ?? stripExt(basename(srcPath));
     }
     validateName(name);

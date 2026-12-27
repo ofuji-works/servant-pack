@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@sun-asterisk/nova";
 import type {
   ExtensionEntry,
   ExtensionKind,
@@ -222,51 +223,29 @@ export function SettingsPane() {
 
   return (
     <div className="settings-pane">
-      <div className="settings-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "skill"}
-          className={
-            activeTab === "skill"
-              ? "settings-tab settings-tab-active"
-              : "settings-tab"
-          }
-          onClick={() => setActiveTab("skill")}
-        >
-          Skills
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "agent"}
-          className={
-            activeTab === "agent"
-              ? "settings-tab settings-tab-active"
-              : "settings-tab"
-          }
-          onClick={() => setActiveTab("agent")}
-        >
-          Agents
-        </button>
-      </div>
-
-      <div className="settings-actions">
-        <ImportButton
-          kind={activeTab}
-          onClick={() => setImportModalOpen(true)}
-        />
-      </div>
-
-      <div className="settings-body">
-        <ExtensionList
-          entries={entriesFor(activeTab)}
-          emptyMessage={`No ${activeTab}s imported yet`}
-          onToggle={handleToggle(activeTab)}
-          onDelete={handleDelete(activeTab)}
-          onSelect={handleSelect(activeTab)}
-        />
-      </div>
+      <Tabs
+        className="settings-tabs"
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as ExtensionKind)}
+      >
+        <TabsList className="settings-tab-list">
+          <TabsTrigger value="skill">Skills</TabsTrigger>
+          <TabsTrigger value="agent">Agents</TabsTrigger>
+        </TabsList>
+        <TabsContent value={activeTab} className="settings-body">
+          <ImportButton
+            kind={activeTab}
+            onClick={() => setImportModalOpen(true)}
+          />
+          <ExtensionList
+            entries={entriesFor(activeTab)}
+            emptyMessage={`No ${activeTab}s imported yet`}
+            onToggle={handleToggle(activeTab)}
+            onDelete={handleDelete(activeTab)}
+            onSelect={handleSelect(activeTab)}
+          />
+        </TabsContent>
+      </Tabs>
 
       {conflict !== null && (
         <ConflictDialog

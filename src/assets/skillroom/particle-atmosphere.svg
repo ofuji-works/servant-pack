@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="710" height="530" viewBox="0 0 710 530" fill="none" xmlns="http://www.w3.org/2000/svg">
+<ellipse id="Violet atmosphere" cx="355" cy="265" rx="355" ry="265" fill="url(#paint0_radial_0_3669)"/>
+<defs>
+<radialGradient id="paint0_radial_0_3669" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(355 265) scale(355 265)">
+<stop stop-color="#6238C6" stop-opacity="0.29"/>
+<stop offset="0.4" stop-color="#5334A3" stop-opacity="0.2"/>
+<stop offset="0.72" stop-color="#352266" stop-opacity="0.1"/>
+<stop offset="1" stop-color="#141123" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>

@@ -1,3 +1,4 @@
+import { Button, IconTrash, Switch } from "@sun-asterisk/nova";
 import type { ExtensionEntry } from "../../types/extension";
 
 type Props = {
@@ -23,30 +24,30 @@ export function ExtensionList({
     <ul className="extension-list">
       {entries.map((entry) => (
         <li key={entry.name} className="extension-row">
-          <button
-            type="button"
+          <Button
+            variant="plain"
             className="extension-name"
             onClick={() => onSelect(entry.name)}
             title={`View ${entry.name}`}
           >
-            {entry.name}
-          </button>
+            <span>{entry.name}</span>
+          </Button>
           <label className="extension-toggle">
-            <input
-              type="checkbox"
+            <Switch
               checked={entry.enabled}
-              onChange={() => onToggle(entry.name)}
+              onCheckedChange={() => onToggle(entry.name)}
+              aria-label={`Enable ${entry.name}`}
             />
             <span>{entry.enabled ? "enabled" : "disabled"}</span>
           </label>
-          <button
-            type="button"
-            className="extension-delete"
+          <Button
+            iconOnly
+            variant="plain"
             onClick={() => onDelete(entry.name)}
             aria-label={`Delete ${entry.name}`}
           >
-            ×
-          </button>
+            <IconTrash />
+          </Button>
         </li>
       ))}
     </ul>

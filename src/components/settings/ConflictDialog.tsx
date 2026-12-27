@@ -1,4 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import {
+  Button,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalDescription,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+  TextField,
+} from "@sun-asterisk/nova";
 import type { ResolveMode } from "../../types/extension";
 
 type Props = {
@@ -11,16 +22,6 @@ export function ConflictDialog({ name, onResolve, onCancel }: Props) {
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState("");
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
-
   const handleRenameConfirm = () => {
     const trimmed = newName.trim();
     if (trimmed === "") {
@@ -30,65 +31,53 @@ export function ConflictDialog({ name, onResolve, onCancel }: Props) {
   };
 
   return (
-    <div className="conflict-overlay" onClick={onCancel}>
-      <div className="conflict-dialog" onClick={(e) => e.stopPropagation()}>
-        <h3 className="conflict-title">"{name}" already exists</h3>
-        <p className="conflict-message">How do you want to resolve this?</p>
-
-        {!renaming ? (
-          <div className="conflict-actions">
-            <button
-              type="button"
-              className="conflict-button"
-              onClick={() => onResolve("overwrite")}
-            >
-              Overwrite
-            </button>
-            <button
-              type="button"
-              className="conflict-button"
-              onClick={() => onResolve("skip")}
-            >
-              Skip
-            </button>
-            <button
-              type="button"
-              className="conflict-button"
-              onClick={() => setRenaming(true)}
-            >
-              Rename
-            </button>
-          </div>
-        ) : (
-          <div className="conflict-rename">
-            <input
-              type="text"
-              className="conflict-rename-input"
-              placeholder="New name"
+    <Modal open onOpenChange={(open) => !open && onCancel()}>
+      <ModalContent size="small">
+        <ModalHeader showCloseButton={false}>
+          <ModalTitle>"{name}" already exists</ModalTitle>
+        </ModalHeader>
+        <ModalBody>
+          <ModalDescription>How do you want to resolve this?</ModalDescription>
+          {renaming && (
+            <TextField
+              label="New name"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               autoFocus
             />
-            <div className="conflict-actions">
-              <button
-                type="button"
-                className="conflict-button"
-                onClick={() => setRenaming(false)}
-              >
+          )}
+        </ModalBody>
+        <ModalFooter>
+          {renaming ? (
+            <>
+              <Button variant="secondary" onClick={() => setRenaming(false)}>
                 Back
-              </button>
-              <button
-                type="button"
-                className="conflict-button conflict-button-primary"
+              </Button>
+              <Button
                 onClick={handleRenameConfirm}
                 disabled={newName.trim() === ""}
               >
                 Confirm
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => onResolve("overwrite")}
+              >
+                Overwrite
+              </Button>
+              <Button variant="secondary" onClick={() => onResolve("skip")}>
+                Skip
+              </Button>
+              <Button variant="secondary" onClick={() => setRenaming(true)}>
+                Rename
+              </Button>
+            </>
+          )}
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
   );
 }

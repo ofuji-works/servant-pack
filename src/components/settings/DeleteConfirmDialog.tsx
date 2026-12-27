@@ -1,4 +1,13 @@
-import { useEffect } from "react";
+import {
+  Button,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalDescription,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+} from "@sun-asterisk/nova";
 
 type Props = {
   name: string;
@@ -7,34 +16,24 @@ type Props = {
 };
 
 export function DeleteConfirmDialog({ name, onConfirm, onCancel }: Props) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
-
   return (
-    <div className="conflict-overlay" onClick={onCancel}>
-      <div className="conflict-dialog" onClick={(e) => e.stopPropagation()}>
-        <h3 className="conflict-title">Delete "{name}"?</h3>
-        <p className="conflict-message">This action cannot be undone.</p>
-        <div className="conflict-actions">
-          <button type="button" className="conflict-button" onClick={onCancel}>
+    <Modal open onOpenChange={(open) => !open && onCancel()}>
+      <ModalContent size="small">
+        <ModalHeader showCloseButton={false}>
+          <ModalTitle>Delete "{name}"?</ModalTitle>
+        </ModalHeader>
+        <ModalBody>
+          <ModalDescription>This action cannot be undone.</ModalDescription>
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="secondary" onClick={onCancel}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="conflict-button conflict-button-danger"
-            onClick={onConfirm}
-          >
+          </Button>
+          <Button variant="danger" onClick={onConfirm}>
             Delete
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
   );
 }

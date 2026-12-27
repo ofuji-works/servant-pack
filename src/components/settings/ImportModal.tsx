@@ -1,6 +1,18 @@
 import { useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import {
+  Badge,
+  Button,
+  IconCross,
+  IconFile,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+} from "@sun-asterisk/nova";
 import type { ExtensionKind } from "../../types/extension";
 
 type Props = {
@@ -60,16 +72,6 @@ export function ImportModal({ kind, onImport, onClose }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, busy]);
-
   const browseAgent = async () => {
     const result = await openDialog({
       directory: false,
@@ -122,143 +124,88 @@ export function ImportModal({ kind, onImport, onClose }: Props) {
       ? "Drop a .md file here"
       : "Drop a .zip / .skill file or a folder here";
 
+  const browseButtons =
+    kind === "agent" ? (
+      <Button variant="secondary" onClick={browseAgent} disabled={busy}>
+        Browse...
+      </Button>
+    ) : (
+      <div className="import-browse-group">
+        <Button variant="secondary" onClick={browseSkillZip} disabled={busy}>
+          Browse zip...
+        </Button>
+        <Button variant="secondary" onClick={browseSkillFolder} disabled={busy}>
+          Browse folder...
+        </Button>
+      </div>
+    );
+
   return (
-    <div className="detail-overlay" onClick={busy ? undefined : onClose}>
-      <div
-        className="detail-dialog import-modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="detail-header">
-          <div className="detail-title-group">
-            <span className={`detail-kind detail-kind-${kind}`}>{kind}</span>
-            <h3 className="detail-title">Import {kind}</h3>
+    <Modal
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <ModalContent aria-describedby={undefined}>
+        <ModalHeader closeLabel="Close">
+          <div className="modal-title-group">
+            <Badge variant="label" className={`kind-badge kind-badge-${kind}`}>
+              {kind}
+            </Badge>
+            <ModalTitle>Import {kind}</ModalTitle>
           </div>
-          <button
-            type="button"
-            className="detail-close"
-            onClick={onClose}
-            disabled={busy}
-            aria-label="Close"
+        </ModalHeader>
+        <ModalBody>
+          <div
+            className={
+              isDragging
+                ? "import-dropzone import-dropzone-active"
+                : "import-dropzone"
+            }
           >
-            ×
-          </button>
-        </div>
-
-        <div
-          className={
-            isDragging
-              ? "import-dropzone import-dropzone-active"
-              : "import-dropzone"
-          }
-        >
-          {stagedPath === null ? (
-            <>
-              <p className="import-dropzone-text">{dropHint}</p>
-              <p className="import-dropzone-or">or</p>
-              {kind === "agent" ? (
-                <button
-                  type="button"
-                  className="import-button"
-                  onClick={browseAgent}
-                  disabled={busy}
-                >
-                  Browse...
-                </button>
-              ) : (
-                <div className="import-browse-group">
-                  <button
-                    type="button"
-                    className="import-button"
-                    onClick={browseSkillZip}
+            {stagedPath === null ? (
+              <>
+                <p>{dropHint}</p>
+                <p className="import-dropzone-note">or</p>
+              </>
+            ) : (
+              <>
+                <div className="import-staged" title={stagedPath}>
+                  <IconFile aria-hidden />
+                  <span className="import-staged-name">
+                    {basename(stagedPath)}
+                  </span>
+                  <Button
+                    iconOnly
+                    variant="plain"
+                    onClick={handleClear}
                     disabled={busy}
+                    aria-label="Clear selection"
                   >
-                    Browse zip...
-                  </button>
-                  <button
-                    type="button"
-                    className="import-button"
-                    onClick={browseSkillFolder}
-                    disabled={busy}
-                  >
-                    Browse folder...
-                  </button>
+                    <IconCross />
+                  </Button>
                 </div>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="import-staged" title={stagedPath}>
-                <span className="import-staged-icon" aria-hidden>
-                  📄
-                </span>
-                <span className="import-staged-name">
-                  {basename(stagedPath)}
-                </span>
-                <button
-                  type="button"
-                  className="import-staged-clear"
-                  onClick={handleClear}
-                  disabled={busy}
-                  aria-label="Clear selection"
-                >
-                  ×
-                </button>
-              </div>
-              <p className="import-dropzone-or">
-                Drop another file or browse to replace
-              </p>
-              {kind === "agent" ? (
-                <button
-                  type="button"
-                  className="import-button"
-                  onClick={browseAgent}
-                  disabled={busy}
-                >
-                  Browse...
-                </button>
-              ) : (
-                <div className="import-browse-group">
-                  <button
-                    type="button"
-                    className="import-button"
-                    onClick={browseSkillZip}
-                    disabled={busy}
-                  >
-                    Browse zip...
-                  </button>
-                  <button
-                    type="button"
-                    className="import-button"
-                    onClick={browseSkillFolder}
-                    disabled={busy}
-                  >
-                    Browse folder...
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="import-footer">
-          <button
-            type="button"
-            className="import-cancel"
-            onClick={onClose}
-            disabled={busy}
-          >
+                <p className="import-dropzone-note">
+                  Drop another file or browse to replace
+                </p>
+              </>
+            )}
+            {browseButtons}
+          </div>
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="import-confirm"
+          </Button>
+          <Button
             onClick={handleConfirm}
             disabled={busy || stagedPath === null}
           >
             {busy ? "Importing..." : "Import"}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
   );
 }

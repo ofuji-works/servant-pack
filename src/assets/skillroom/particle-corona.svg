@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="443" height="443" viewBox="0 0 443 443" fill="none" xmlns="http://www.w3.org/2000/svg">
+<circle id="Inner corona" cx="221.5" cy="221.5" r="221.5" fill="url(#paint0_radial_0_3958)"/>
+<defs>
+<radialGradient id="paint0_radial_0_3958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(221.5 221.5) scale(221.5)">
+<stop stop-color="#6450A5" stop-opacity="0.025"/>
+<stop offset="0.52" stop-color="#7C52D6" stop-opacity="0.045"/>
+<stop offset="0.78" stop-color="#9A6EEE" stop-opacity="0.12"/>
+<stop offset="1" stop-color="#312654" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>

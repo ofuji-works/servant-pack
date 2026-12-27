@@ -1,3 +1,4 @@
+import { Button } from "@sun-asterisk/nova";
 import type { ExtensionKind } from "../../types/extension";
 
 type Props = {
@@ -7,8 +8,8 @@ type Props = {
 
 export function ImportButton({ kind, onClick }: Props) {
   return (
-    <button type="button" className="import-button" onClick={onClick}>
+    <Button variant="secondary" onClick={onClick}>
       Import {kind}
-    </button>
+    </Button>
   );
 }
