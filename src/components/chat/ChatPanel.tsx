@@ -4,14 +4,11 @@ import { Button, Textarea } from "@sun-asterisk/nova";
 import { isRunning } from "../../lib/claudeRun";
 import type { ClaudeRun } from "../../lib/claudeRun";
 import type { RunResult } from "../../lib/runResults";
-import type { PendingMessage } from "../../lib/useChatInput";
+import type { SentMessage } from "../../lib/chatInput";
 import { ChatTurn, UserMessage } from "./ChatTurn";
 
 // How close to the end still counts as following the conversation.
 const FOLLOW_DISTANCE_PX = 40;
-// Some input methods pass on the Enter that confirmed a conversion as an
-// ordinary key press right after the conversion ended.
-const IME_CONFIRM_MS = 100;
 
 type Props = {
   runs: ClaudeRun[];
@@ -21,12 +18,10 @@ type Props = {
   onViewResult: (runId: string) => void;
   draft: string;
   onDraftChange: (draft: string) => void;
-  pending: PendingMessage | null;
-  // A message is on its way to Claude Code.
-  sending: boolean;
+  // A message that Claude Code has not taken up yet.
+  pending: SentMessage | null;
   onSend: () => void;
   onInterrupt: () => void;
-  onOpenLibrary: () => void;
 };
 
 export function ChatPanel({
@@ -37,17 +32,15 @@ export function ChatPanel({
   draft,
   onDraftChange,
   pending,
-  sending,
   onSend,
   onInterrupt,
-  onOpenLibrary,
 }: Props) {
   const logRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
-  const compositionEndRef = useRef(-Infinity);
 
   const run = runs[runs.length - 1] ?? null;
   const running = isRunning(run);
+  const sending = pending !== null && !pending.unconfirmed;
   const canSend = !running && !sending && draft.trim() !== "";
 
   // A new message is always shown, even after scrolling back.
@@ -59,28 +52,16 @@ export function ChatPanel({
     if (log && followRef.current) log.scrollTop = log.scrollHeight;
   }, [runs, results, pending]);
 
+  // Enter alone only breaks the line, so nothing is sent by accident.
   const onKeyDown = (e: KeyboardEvent) => {
-    // Enter also confirms an IME conversion; WebKit reports that as key 229.
-    if (e.key !== "Enter" || e.shiftKey) return;
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
+    if (e.nativeEvent.isComposing) return;
     e.preventDefault();
-    if (e.timeStamp - compositionEndRef.current < IME_CONFIRM_MS) return;
     if (canSend) onSend();
   };
 
   return (
-    <section className="library-panel chat-panel" aria-label="チャット">
-      <header className="chat-header">
-        <h2>Claude Code</h2>
-        <Button
-          variant="plain"
-          className="header-button"
-          onClick={onOpenLibrary}
-        >
-          一覧
-        </Button>
-      </header>
-
+    <>
       <div
         className="chat-log"
         role="log"
@@ -112,7 +93,7 @@ export function ChatPanel({
             <UserMessage text={pending.text} />
             <p className="chat-note">
               {pending.unconfirmed
-                ? "Claude の応答を確認できません。右上の「ターミナル」で状態を確認してください。"
+                ? "Claude の応答を確認できません。上の「ターミナル」で状態を確認してください。"
                 : "送信中…"}
             </p>
           </>
@@ -123,14 +104,11 @@ export function ChatPanel({
         <Textarea
           className="chat-input"
           aria-label="Claude Code へのメッセージ"
-          placeholder="メッセージを入力（Shift+Enter で改行）"
+          placeholder="メッセージを入力（Ctrl+Enter で送信）"
           rows={3}
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
           onKeyDown={onKeyDown}
-          onCompositionEnd={(e) => {
-            compositionEndRef.current = e.timeStamp;
-          }}
         />
         {running ? (
           <Button
@@ -151,6 +129,6 @@ export function ChatPanel({
           </Button>
         )}
       </div>
-    </section>
+    </>
   );
 }

@@ -4,7 +4,27 @@ use tauri::{Emitter, Manager};
 pub struct PtySession {
     master: Box<dyn portable_pty::MasterPty + Send>,
     writer: Box<dyn std::io::Write + Send>,
-    _child: Box<dyn portable_pty::Child + Send + Sync>,
+    child: Box<dyn portable_pty::Child + Send + Sync>,
+}
+
+/// Terminal output together with the session it belongs to.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PtyData<'a> {
+    session_id: &'a str,
+    data: String,
+}
+
+impl PtySession {
+    /// Ends the shell loop. The kernel then hangs up on the Claude Code running
+    /// in the foreground, because the shell led the terminal session.
+    pub fn close(mut self) {
+        // Stopping can take a moment, and the child must be reaped.
+        std::thread::spawn(move || {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        });
+    }
 }
 
 #[derive(derive_new::new)]
@@ -13,8 +33,12 @@ pub struct Pty<'a> {
 }
 
 impl Pty<'_> {
-    pub fn open(app: tauri::AppHandle, cols: u16, rows: u16) -> anyhow::Result<PtySession> {
-        let app = app.clone();
+    pub fn open(
+        app: tauri::AppHandle,
+        session_id: &str,
+        cols: u16,
+        rows: u16,
+    ) -> anyhow::Result<PtySession> {
         let pty_size = portable_pty::PtySize {
             rows,
             cols,
@@ -39,7 +63,7 @@ impl Pty<'_> {
              sleep 1; done",
         );
         // Without the events the terminal still works, so do not fail here.
-        match crate::core::claude_events::start(app.clone()) {
+        match crate::core::claude_events::settings_for(&app, session_id) {
             Ok(settings) => cmd.env("SERVANT_PACK_CLAUDE_SETTINGS", settings),
             Err(e) => eprintln!("claude events disabled: {e}"),
         }
@@ -55,6 +79,7 @@ impl Pty<'_> {
             .master
             .try_clone_reader()
             .map_err(|e| anyhow::anyhow!("pty:open error: {}", e.to_string()))?;
+        let session_id = session_id.to_string();
         std::thread::spawn(move || {
             let mut buf = [0u8; 4096];
             let mut leftover: Vec<u8> = Vec::new();
@@ -81,7 +106,11 @@ impl Pty<'_> {
                             }
                         };
 
-                        if !chunk.is_empty() && app.emit("pty:data", chunk).is_err() {
+                        let payload = PtyData {
+                            session_id: &session_id,
+                            data: chunk,
+                        };
+                        if !payload.data.is_empty() && app.emit("pty:data", payload).is_err() {
                             break;
                         }
                         leftover.drain(..drain_to);
@@ -89,7 +118,7 @@ impl Pty<'_> {
                     Err(_) => break,
                 }
             }
-            let _ = app.emit("pty:exit", ());
+            let _ = app.emit("pty:exit", session_id);
         });
 
         let writer = pair

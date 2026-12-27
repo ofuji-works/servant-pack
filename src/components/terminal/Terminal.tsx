@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import type { RefObject } from "react";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -8,22 +7,34 @@ import { invoke } from "@tauri-apps/api/core";
 import { fixWebKitGtkIme } from "./webkitGtkIme";
 
 type Props = {
-  // Lets the owner focus the terminal.
-  termRef: RefObject<XTerm | null>;
+  sessionId: string;
+  // Hands the terminal to the owner, and null once it is gone.
+  onTerminal: (term: XTerm | null) => void;
   // Reports whether Claude Code is waiting for input rather than working.
   onIdleChange: (idle: boolean) => void;
   onInput: (data: string) => void;
+};
+
+type PtyData = {
+  sessionId: string;
+  data: string;
 };
 
 // Claude Code starts the window title with this mark while it is idle, and
 // with a spinner while it works.
 const IDLE_TITLE_MARK = "✳";
 
-export function Terminal({ termRef, onIdleChange, onInput }: Props) {
-  // The terminal lives as long as the app, so it reads the latest callbacks.
-  const callbacksRef = useRef({ onIdleChange, onInput });
+export function Terminal({
+  sessionId,
+  onTerminal,
+  onIdleChange,
+  onInput,
+}: Props) {
+  // The terminal lives as long as its session, so it reads the latest
+  // callbacks.
+  const callbacksRef = useRef({ onTerminal, onIdleChange, onInput });
   useEffect(() => {
-    callbacksRef.current = { onIdleChange, onInput };
+    callbacksRef.current = { onTerminal, onIdleChange, onInput };
   });
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -48,7 +59,7 @@ export function Terminal({ termRef, onIdleChange, onInput }: Props) {
 
     term.open(container);
     fit.fit();
-    termRef.current = term;
+    callbacksRef.current.onTerminal(term);
     const stopImeFix = fixWebKitGtkIme(term, container);
 
     term.onTitleChange((title) =>
@@ -61,15 +72,21 @@ export function Terminal({ termRef, onIdleChange, onInput }: Props) {
     (async () => {
       try {
         // Listen first so the initial output is not lost.
-        const stop = await listen<string>("pty:data", (e) => {
-          if (!dispose) term.write(e.payload);
+        const stop = await listen<PtyData>("pty:data", ({ payload }) => {
+          if (!dispose && payload.sessionId === sessionId) {
+            term.write(payload.data);
+          }
         });
         if (dispose) {
           stop();
           return;
         }
         unlisten = stop;
-        await invoke("pty_open", { cols: term.cols, rows: term.rows });
+        await invoke("pty_open", {
+          sessionId,
+          cols: term.cols,
+          rows: term.rows,
+        });
       } catch (e) {
         console.error("pty_open failed", e);
         if (!dispose) {
@@ -83,20 +100,22 @@ export function Terminal({ termRef, onIdleChange, onInput }: Props) {
 
       term.onData((data) => {
         callbacksRef.current.onInput(data);
-        invoke("pty_write", { data }).catch((e) =>
+        invoke("pty_write", { sessionId, data }).catch((e) =>
           console.error("pty_write failed", e),
         );
       });
 
       term.onResize(({ cols, rows})  => {
-        invoke("pty_resize", {cols, rows}).catch((e) => console.error("pty_resize failed", e))
+        invoke("pty_resize", { sessionId, cols, rows }).catch((e) => console.error("pty_resize failed", e))
       });
 
       // The terminal may have been resized while the PTY was opening, and an
       // already running PTY ignores the size given to pty_open.
-      invoke("pty_resize", { cols: term.cols, rows: term.rows }).catch((e) =>
-        console.error("pty_resize failed", e),
-      );
+      invoke("pty_resize", {
+        sessionId,
+        cols: term.cols,
+        rows: term.rows,
+      }).catch((e) => console.error("pty_resize failed", e));
     })();
 
 
@@ -114,10 +133,10 @@ export function Terminal({ termRef, onIdleChange, onInput }: Props) {
       observer.disconnect();
       unlisten?.();
       stopImeFix();
-      termRef.current = null;
+      callbacksRef.current.onTerminal(null);
       term.dispose();
     };
-  }, [termRef]);
+  }, [sessionId]);
 
   return <div ref={containerRef} className="terminal-pane" />;
 }

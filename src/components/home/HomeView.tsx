@@ -1,14 +1,22 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { useToast } from "../../context/ToastContext";
-import type { ClaudeRun } from "../../lib/claudeRun";
+import type { ClaudeRun, RunPhase } from "../../lib/claudeRun";
 import type { RunResult } from "../../lib/runResults";
 import { RunStage } from "../run/RunStage";
-import { LibraryPanel } from "./LibraryPanel";
+import { RUN_TITLES } from "../run/labels";
+import type { SphereMood } from "./ParticleSphere";
 import { TerminalSurface } from "./TerminalSurface";
 
 // three.js is large and purely decorative, so keep it out of the main chunk.
 const ParticleSphere = lazy(() => import("./ParticleSphere"));
+
+const MOODS: Record<RunPhase, SphereMood> = {
+  thinking: "thinking",
+  awaiting: "waiting",
+  done: "done",
+  failed: "failed",
+  cancelled: "idle",
+};
 
 type Props = {
   // Shown on a translucent surface over the particle sphere.
@@ -17,11 +25,8 @@ type Props = {
   results: RunResult[];
   // The earlier run whose result is shown instead of the current run.
   viewedRunId: string | null;
-  // Replaces the library when present.
-  chat: ReactNode;
-  onOpenChat: () => void;
-  onOpenWorkspace: () => void;
-  onOpenMarket: () => void;
+  // The left side.
+  panel: ReactNode;
 };
 
 export function HomeView({
@@ -29,41 +34,41 @@ export function HomeView({
   run,
   results,
   viewedRunId,
-  chat,
-  onOpenChat,
-  onOpenWorkspace,
-  onOpenMarket,
+  panel,
 }: Props) {
-  const { showToast } = useToast();
   const resultOf = (id: string | undefined) =>
     results.find((r) => r.run.id === id);
-  const viewed = viewedRunId ? resultOf(viewedRunId) : undefined;
+  const shown =
+    (viewedRunId ? resultOf(viewedRunId) : undefined) ?? resultOf(run?.id);
+
+  // The run seen working on this screen, whose end is worth watching.
+  const [watchedRunId, setWatchedRunId] = useState<string | null>(null);
+  const workingRunId = run?.phase === "thinking" ? run.id : null;
+  useEffect(() => {
+    if (workingRunId) setWatchedRunId(workingRunId);
+  }, [workingRunId]);
 
   return (
     <div className="home-view">
       <Suspense fallback={null}>
-        <ParticleSphere />
+        <ParticleSphere mood={run ? MOODS[run.phase] : "idle"} />
       </Suspense>
       {terminal ? (
         <TerminalSurface>{terminal}</TerminalSurface>
       ) : (
-        run && (
+        shown &&
+        shown.files.length > 0 && (
           <RunStage
-            run={viewed?.run ?? run}
-            files={(viewed ?? resultOf(run.id))?.files ?? []}
+            key={shown.run.id}
+            files={shown.files}
+            delayed={!viewedRunId && shown.run.id === watchedRunId}
           />
         )
       )}
-      {chat || (
-        <LibraryPanel
-          onOpenChat={onOpenChat}
-          onRunWorkflow={() =>
-            showToast("info", "ワークフローの実行はまだ利用できません")
-          }
-          onOpenWorkspace={onOpenWorkspace}
-          onOpenMarket={onOpenMarket}
-        />
-      )}
+      <p className="visually-hidden" role="status">
+        {run && RUN_TITLES[run.phase]}
+      </p>
+      {panel}
     </div>
   );
 }

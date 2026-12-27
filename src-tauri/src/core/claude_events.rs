@@ -6,7 +6,8 @@
 use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use tauri::Emitter;
@@ -33,22 +34,41 @@ const IO_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ClaudeEvent {
+    session_id: String,
+    // Taken here because the UI may handle the event noticeably later.
+    at_ms: u64,
     name: String,
     prompt_id: Option<String>,
     prompt: Option<String>,
     tool_name: Option<String>,
     tool_use_id: Option<String>,
+    file_path: Option<String>,
     detail: Option<String>,
     reply: Option<String>,
     error: Option<String>,
 }
 
-/// Starts the endpoint and returns the value to pass to `claude --settings`.
-pub fn start(app: tauri::AppHandle) -> anyhow::Result<String> {
+/// The base URL of the endpoint, once it has been started.
+static ENDPOINT: Mutex<Option<String>> = Mutex::new(None);
+
+/// Returns the value to pass to `claude --settings` in the given session.
+pub fn settings_for(app: &tauri::AppHandle, session_id: &str) -> anyhow::Result<String> {
+    let mut endpoint = ENDPOINT
+        .lock()
+        .map_err(|e| anyhow::anyhow!("endpoint lock: {e}"))?;
+    if endpoint.is_none() {
+        *endpoint = Some(start(app.clone())?);
+    }
+    let base = endpoint.as_deref().unwrap_or_default();
+    Ok(settings(&format!("{base}/{session_id}")))
+}
+
+/// Starts the endpoint and returns its base URL.
+fn start(app: tauri::AppHandle) -> anyhow::Result<String> {
     let listener = TcpListener::bind(("127.0.0.1", 0))?;
     // Keeps web pages and other local programs from posting fake events.
     let path = format!("/{:016x}{:016x}", random_u64(), random_u64());
-    let url = format!("http://{}{}", listener.local_addr()?, path);
+    let base = format!("http://{}{}", listener.local_addr()?, path);
 
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -62,7 +82,7 @@ pub fn start(app: tauri::AppHandle) -> anyhow::Result<String> {
         }
     });
 
-    Ok(settings(&url))
+    Ok(base)
 }
 
 fn settings(url: &str) -> String {
@@ -92,10 +112,10 @@ fn handle(
     stream.set_write_timeout(Some(IO_TIMEOUT))?;
 
     let status = match read_body(&stream, path)? {
-        Some(body) => {
+        Some((session_id, body)) => {
             // Emit before answering: Claude Code waits for the response, which
             // keeps the events in order.
-            if let Some(event) = parse_event(&body) {
+            if let Some(event) = parse_event(session_id, &body) {
                 emit(event);
             }
             "200 OK"
@@ -108,8 +128,8 @@ fn handle(
     )
 }
 
-/// Returns the request body, or `None` for a request that is not ours.
-fn read_body(stream: &TcpStream, path: &str) -> std::io::Result<Option<Vec<u8>>> {
+/// Returns the session ID and the request body, or `None` for a request that is not ours.
+fn read_body(stream: &TcpStream, path: &str) -> std::io::Result<Option<(String, Vec<u8>)>> {
     let mut reader = BufReader::new(stream);
     let mut head = (&mut reader).take(MAX_HEADER_BYTES);
 
@@ -131,24 +151,37 @@ fn read_body(stream: &TcpStream, path: &str) -> std::io::Result<Option<Vec<u8>>>
     }
 
     let mut request = request_line.split_whitespace();
-    if request.next() != Some("POST") || request.next() != Some(path) || length > MAX_BODY_BYTES {
+    let is_post = request.next() == Some("POST");
+    let session_id = request
+        .next()
+        .and_then(|target| target.strip_prefix(path)?.strip_prefix('/'))
+        .filter(|id| is_post && !id.is_empty() && length <= MAX_BODY_BYTES);
+    let Some(session_id) = session_id else {
         return Ok(None);
-    }
+    };
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
-    Ok(Some(body))
+    Ok(Some((session_id.to_string(), body)))
 }
 
-fn parse_event(body: &[u8]) -> Option<ClaudeEvent> {
+fn parse_event(session_id: String, body: &[u8]) -> Option<ClaudeEvent> {
     let payload: Value = serde_json::from_slice(body).ok()?;
     let text = |key: &str| payload[key].as_str().map(str::to_string);
 
     Some(ClaudeEvent {
+        session_id,
+        at_ms: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()?
+            .as_millis() as u64,
         name: text("hook_event_name")?,
         prompt_id: text("prompt_id"),
         prompt: text("prompt"),
         tool_name: text("tool_name"),
         tool_use_id: text("tool_use_id"),
+        file_path: payload["tool_input"]["file_path"]
+            .as_str()
+            .map(str::to_string),
         detail: tool_detail(&payload["tool_input"]),
         reply: text("last_assistant_message"),
         error: text("error_details").or_else(|| text("error")),
@@ -207,9 +240,10 @@ mod tests {
             "last_assistant_message": "完了しました",
         })
         .to_string();
-        let (response, event) = send(post("/token", &body));
+        let (response, event) = send(post("/token/s2", &body));
         assert!(response.starts_with("HTTP/1.1 200"));
         let event = event.unwrap();
+        assert_eq!(event.session_id, "s2");
         assert_eq!(event.name, "Stop");
         assert_eq!(event.prompt_id.as_deref(), Some("p1"));
         assert_eq!(event.reply.as_deref(), Some("完了しました"));
@@ -217,9 +251,11 @@ mod tests {
 
     #[test]
     fn rejects_requests_without_the_token() {
-        let (response, event) = send(post("/", r#"{"hook_event_name":"Stop"}"#));
-        assert!(response.starts_with("HTTP/1.1 404"));
-        assert_eq!(event, None);
+        for path in ["/", "/s2", "/token", "/token/"] {
+            let (response, event) = send(post(path, r#"{"hook_event_name":"Stop"}"#));
+            assert!(response.starts_with("HTTP/1.1 404"), "{path}");
+            assert_eq!(event, None);
+        }
     }
 
     #[test]

@@ -7,6 +7,7 @@ import {
   Points,
   Scene,
   ShaderMaterial,
+  Vector3,
   WebGLRenderer,
 } from "three";
 import atmosphere from "../../assets/skillroom/particle-atmosphere.svg";
@@ -24,9 +25,39 @@ const MAX_PIXEL_RATIO = 2;
 // Frame shown when the user prefers reduced motion.
 const STILL_TIME = 2;
 
+/** What Claude is doing, told by the color and motion of the sphere. */
+export type SphereMood = "idle" | "thinking" | "waiting" | "done" | "failed";
+
+type MoodLook = {
+  // Null keeps the violet of the design.
+  tint: [r: number, g: number, b: number] | null;
+  // How strongly waves run over the sphere, and how much faster time passes.
+  energy: number;
+};
+
+const BLUE: [r: number, g: number, b: number] = [0.2, 0.52, 1];
+const MOOD_LOOKS: Record<SphereMood, MoodLook> = {
+  idle: { tint: null, energy: 0 },
+  thinking: { tint: BLUE, energy: 1 },
+  waiting: { tint: BLUE, energy: 0 },
+  done: { tint: [0.16, 0.86, 0.5], energy: 0 },
+  failed: { tint: [1, 0.24, 0.3], energy: 0 },
+};
+const THINKING_SPEEDUP = 2.2;
+// Time constant of the fades: they look finished after about three of these.
+const FADE_SECONDS = 0.5;
+// The sphere swells once when a run ends.
+const SWELL_SECONDS = 1.8;
+// Keeps the motion continuous after the window was hidden.
+const MAX_FRAME_SECONDS = 0.1;
+
 const COMMON_GLSL = /* glsl */ `
   uniform float uTime;
   uniform float uPixelsPerUnit;
+  uniform vec3 uTint;
+  uniform float uTintAmount;
+  uniform float uEnergy;
+  uniform float uSwell;
   attribute vec4 aSeed;
   varying vec3 vColor;
   varying float vAlpha;
@@ -50,7 +81,15 @@ const COMMON_GLSL = /* glsl */ `
     return mat2(c, s, -s, c);
   }
 
+  // Keeps light and dark particles apart so the sphere stays round.
+  vec3 tinted(vec3 color) {
+    float light = dot(color, vec3(0.3, 0.55, 0.15));
+    vec3 target = mix(uTint * (0.35 + light), vec3(1.0), smoothstep(0.7, 1.0, light) * 0.55);
+    return mix(color, target, uTintAmount);
+  }
+
   void emit(vec3 p, float diameter) {
+    vColor = tinted(vColor);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
     vDiameter = diameter * uPixelsPerUnit;
     // Leave a one pixel margin on each side for the antialiased edge.
@@ -64,7 +103,12 @@ const SHELL_VERTEX = /* glsl */ `
     float phase = uTime / LOOP * TAU;
     vec3 p = position * (1.0 + 0.0115 * (1.0 - cos(phase)));
     p *= 1.0 + 0.012 * sin(phase + aSeed.x * TAU);
-    p.xz *= rotate(uTime * 0.12);
+    // While thinking, waves of light run from pole to pole.
+    vec3 dir = position / RADIUS;
+    float wave = sin(dir.y * 7.0 + dir.x * 2.5 - uTime * 1.9);
+    float crest = uEnergy * smoothstep(0.35, 1.0, wave);
+    p *= 1.0 + 0.055 * uEnergy * wave + 0.09 * uSwell;
+    p.xz *= rotate(uTime * 0.12 + uEnergy * 0.35 * sin(dir.y * 3.0 + phase));
     p.yz *= rotate(0.32);
     p.xy *= rotate(0.105 * sin(phase));
 
@@ -82,6 +126,9 @@ const SHELL_VERTEX = /* glsl */ `
     vAlpha = mix(0.6, 0.93, front) * (0.85 + 0.15 * sin(phase * 2.0 + aSeed.w * TAU));
 
     float size = mix(1.5, 2.8, aSeed.x) + step(0.94, aSeed.w) * 1.6;
+    vColor = mix(vColor, WHITE, crest * front * 0.5);
+    vAlpha = min(vAlpha + 0.3 * crest, 1.0);
+    size *= 1.0 + 0.7 * crest + 0.35 * uSwell;
     emit(p, size * mix(0.85, 1.0 + 0.45 * max(facing, 0.0), front));
   }
 `;
@@ -170,7 +217,12 @@ function fibonacciPoint(index: number, count: number, radius: number): Position 
   ];
 }
 
-function startScene(host: HTMLElement): () => void {
+type SphereScene = {
+  setMood: (mood: SphereMood) => void;
+  dispose: () => void;
+};
+
+function startScene(host: HTMLElement, initialMood: SphereMood): SphereScene {
   const renderer = new WebGLRenderer({ alpha: true, antialias: false });
   renderer.setClearColor(0x000000, 0);
   host.appendChild(renderer.domElement);
@@ -184,7 +236,19 @@ function startScene(host: HTMLElement): () => void {
     -1000,
     1000,
   );
-  const uniforms = { uTime: { value: 0 }, uPixelsPerUnit: { value: 1 } };
+  let mood = initialMood;
+  let look = MOOD_LOOKS[mood];
+  let swellAge = SWELL_SECONDS;
+  let lastFrame = performance.now();
+  const uniforms = {
+    uTime: { value: STILL_TIME },
+    uPixelsPerUnit: { value: 1 },
+    uTint: { value: new Vector3(...(look.tint ?? BLUE)) },
+    uTintAmount: { value: look.tint ? 1 : 0 },
+    uEnergy: { value: look.energy },
+    uSwell: { value: 0 },
+  };
+  const targetTint = uniforms.uTint.value.clone();
   const random = createRandom(7);
 
   const layers: Array<[BufferGeometry, string]> = [
@@ -238,9 +302,27 @@ function startScene(host: HTMLElement): () => void {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   const render = (milliseconds: number) => {
-    uniforms.uTime.value = reducedMotion.matches
-      ? STILL_TIME
-      : milliseconds / 1000;
+    const still = reducedMotion.matches;
+    const elapsed = Math.min(
+      Math.max(milliseconds - lastFrame, 0) / 1000,
+      MAX_FRAME_SECONDS,
+    );
+    lastFrame = milliseconds;
+
+    const fade = still ? 1 : 1 - Math.exp(-elapsed / FADE_SECONDS);
+    const { uTime, uTint, uTintAmount, uEnergy, uSwell } = uniforms;
+    uTint.value.lerp(targetTint, fade);
+    uTintAmount.value += ((look.tint ? 1 : 0) - uTintAmount.value) * fade;
+    uEnergy.value += ((still ? 0 : look.energy) - uEnergy.value) * fade;
+
+    // Added up rather than read from the clock, so that changing the speed
+    // does not make the particles jump.
+    if (still) uTime.value = STILL_TIME;
+    else uTime.value += elapsed * (1 + THINKING_SPEEDUP * uEnergy.value);
+
+    swellAge = still ? SWELL_SECONDS : swellAge + elapsed;
+    const swell = Math.min(swellAge / SWELL_SECONDS, 1);
+    uSwell.value = Math.sin(Math.PI * Math.sqrt(swell)) ** 2;
     renderer.render(scene, camera);
   };
 
@@ -265,7 +347,19 @@ function startScene(host: HTMLElement): () => void {
   resize();
   applyMotionPreference();
 
-  return () => {
+  const setMood = (next: SphereMood) => {
+    if (next === mood) return;
+    const ended = next === "done" || next === "failed";
+    if (ended && mood !== "idle") swellAge = 0;
+    mood = next;
+    look = MOOD_LOOKS[next];
+    if (look.tint) targetTint.set(...look.tint);
+    // Coming from violet there is no earlier tint to fade from.
+    if (uniforms.uTintAmount.value < 0.02) uniforms.uTint.value.copy(targetTint);
+    if (reducedMotion.matches) render(performance.now());
+  };
+
+  const dispose = () => {
     observer.disconnect();
     reducedMotion.removeEventListener("change", applyMotionPreference);
     renderer.setAnimationLoop(null);
@@ -277,15 +371,36 @@ function startScene(host: HTMLElement): () => void {
     renderer.forceContextLoss();
     renderer.domElement.remove();
   };
+
+  return { setMood, dispose };
 }
 
-export default function ParticleSphere() {
+// Thinking and waiting share the blue one.
+const GLOWS: Array<{ color: string; moods: SphereMood[] }> = [
+  { color: "blue", moods: ["thinking", "waiting"] },
+  { color: "green", moods: ["done"] },
+  { color: "red", moods: ["failed"] },
+];
+
+export default function ParticleSphere({ mood }: { mood: SphereMood }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<SphereScene | null>(null);
+  const moodRef = useRef(mood);
+
+  useEffect(() => {
+    moodRef.current = mood;
+    sceneRef.current?.setMood(mood);
+  }, [mood]);
 
   useEffect(() => {
     if (!hostRef.current) return;
     try {
-      return startScene(hostRef.current);
+      const scene = startScene(hostRef.current, moodRef.current);
+      sceneRef.current = scene;
+      return () => {
+        sceneRef.current = null;
+        scene.dispose();
+      };
     } catch (e) {
       // Decorative only: without WebGL the static glow below still renders.
       console.warn("particle sphere disabled", e);
@@ -293,10 +408,18 @@ export default function ParticleSphere() {
   }, []);
 
   return (
-    <div className="particle-sphere" aria-hidden>
+    <div className="particle-sphere" data-mood={mood} aria-hidden>
       <img className="particle-atmosphere" src={atmosphere} alt="" />
       <img className="particle-corona" src={corona} alt="" />
       <img className="particle-orbit" src={orbitMarks} alt="" />
+      {/* Gradients cannot fade into each other, so each color has its own. */}
+      {GLOWS.map(({ color, moods }) => (
+        <div
+          key={color}
+          className={`particle-glow particle-glow-${color}`}
+          data-active={moods.includes(mood) || undefined}
+        />
+      ))}
       <div ref={hostRef} className="particle-canvas" />
     </div>
   );

@@ -3,11 +3,8 @@ import type { ClaudeRun } from "../../lib/claudeRun";
 import { RUN_TITLES } from "../run/labels";
 import runDot from "../../assets/skillroom/run-status.svg";
 import statusIndicator from "../../assets/skillroom/status-indicator.svg";
-import terminalIcon from "../../assets/skillroom/terminal.svg";
 
 type Props = {
-  terminalVisible: boolean;
-  onToggleTerminal: () => void;
   // Absent on the home view.
   onBack?: () => void;
   // A run that is not on screen, to offer a way back to it.
@@ -16,8 +13,6 @@ type Props = {
 };
 
 export function AppHeader({
-  terminalVisible,
-  onToggleTerminal,
   onBack,
   run,
   onOpenRun,
@@ -51,15 +46,6 @@ export function AppHeader({
           <img src={statusIndicator} alt="" />
           サーバー接続済み
         </Badge>
-        <Button
-          variant="plain"
-          className="header-button terminal-toggle"
-          aria-pressed={terminalVisible}
-          onClick={onToggleTerminal}
-        >
-          <img src={terminalIcon} alt="" />
-          <span>ターミナル</span>
-        </Button>
       </div>
     </header>
   );

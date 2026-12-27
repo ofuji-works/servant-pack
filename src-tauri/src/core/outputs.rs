@@ -11,9 +11,11 @@ const MAX_FILES: usize = 10;
 const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 
 #[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HtmlOutput {
     path: PathBuf,
     name: String,
+    modified_ms: u64,
     content: String,
 }
 
@@ -28,10 +30,11 @@ pub fn read_html_outputs(root: &Path, since_ms: u64) -> Vec<HtmlOutput> {
     found
         .into_iter()
         .take(MAX_FILES)
-        .filter_map(|(_, path)| {
+        .filter_map(|(modified, path)| {
             let content = std::fs::read(&path).ok()?;
             Some(HtmlOutput {
                 name: path.file_name()?.to_string_lossy().into_owned(),
+                modified_ms: modified.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64,
                 content: String::from_utf8_lossy(&content).into_owned(),
                 path,
             })
@@ -77,7 +80,8 @@ mod tests {
 
     #[test]
     fn finds_only_html_changed_since_the_run_started() {
-        let root = std::env::temp_dir().join(format!("servant-pack-outputs-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("servant-pack-outputs-{}", std::process::id()));
         std::fs::create_dir_all(root.join("output")).unwrap();
         std::fs::create_dir_all(root.join(".claude")).unwrap();
         let start = UNIX_EPOCH + Duration::from_secs(1_000);
@@ -104,5 +108,6 @@ mod tests {
         let names: Vec<_> = outputs.iter().map(|o| o.name.as_str()).collect();
         assert_eq!(names, ["second.HTML", "first.html"]);
         assert_eq!(outputs[1].content, "first.html");
+        assert_eq!(outputs[1].modified_ms, 1_000_000);
     }
 }
