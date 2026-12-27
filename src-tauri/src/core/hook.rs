@@ -21,6 +21,28 @@ impl CoreHook<'_> {
 
         self.install_claude_template(&app_path)?;
 
+        #[cfg(target_os = "linux")]
+        self.enable_ime_preedit()?;
+
+        Ok(())
+    }
+
+    /// wry turns inline preedit off on Linux, which leaves text being composed
+    /// invisible unless the input method draws it in a window of its own.
+    #[cfg(target_os = "linux")]
+    fn enable_ime_preedit(&self) -> Result<(), String> {
+        use webkit2gtk::{InputMethodContextExt, WebViewExt};
+
+        for window in self.app.webview_windows().values() {
+            window
+                .with_webview(|webview| {
+                    if let Some(context) = webview.inner().input_method_context() {
+                        context.set_enable_preedit(true);
+                    }
+                })
+                .map_err(|e| e.to_string())?;
+        }
+
         Ok(())
     }
 
