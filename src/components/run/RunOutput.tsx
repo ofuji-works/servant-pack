@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 import { Button } from "@sun-asterisk/nova";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { useToast } from "../../context/ToastContext";
@@ -6,25 +6,28 @@ import type { HtmlOutput } from "../../lib/runResults";
 import windowIcon from "../../assets/skillroom/window.svg";
 
 type Props = {
-  // Not empty, newest first.
   files: HtmlOutput[];
+  openFile: string | null;
+  // Null shows what is behind the files again.
+  onOpenFile: (path: string | null) => void;
 };
 
-/** Previews the HTML files that a run produced. */
-export function RunOutput({ files }: Props) {
+/** The files of a session as tabs, with a preview of the open one. */
+export function RunOutput({ files, openFile, onOpenFile }: Props) {
   const { showToast } = useToast();
-  // Null until the user picks a tab.
-  const [selected, setSelected] = useState<string | null>(null);
-  const file = files.find((f) => f.path === selected) ?? files[0];
+  const file = files.find((f) => f.path === openFile);
 
-  const openInBrowser = () =>
-    openPath(file.path).catch((e) => {
+  const openInBrowser = (path: string) =>
+    openPath(path).catch((e) => {
       console.error("openPath failed", e);
       showToast("error", "ブラウザで開けませんでした");
     });
 
   return (
-    <section className="run-output" aria-label="成果物">
+    <section
+      className={file ? "run-output run-output-open" : "run-output"}
+      aria-label="成果物"
+    >
       <header className="output-toolbar">
         <div className="run-output-tabs">
           {files.map((f) => (
@@ -32,29 +35,39 @@ export function RunOutput({ files }: Props) {
               key={f.path}
               label={f.name}
               active={f === file}
-              onSelect={() => setSelected(f.path)}
+              onSelect={() => onOpenFile(f.path)}
             />
           ))}
         </div>
-        <div className="output-format">
-          <span className="output-format-kind">HTML</span>
-          <Button
-            variant="plain"
-            className="header-button"
-            onClick={openInBrowser}
-          >
-            ブラウザで開く
-          </Button>
-        </div>
+        {file && (
+          <div className="output-format">
+            <Button
+              variant="plain"
+              className="header-button"
+              onClick={() => openInBrowser(file.path)}
+            >
+              ブラウザで開く
+            </Button>
+            <Button
+              variant="plain"
+              className="header-button"
+              onClick={() => onOpenFile(null)}
+            >
+              閉じる
+            </Button>
+          </div>
+        )}
       </header>
       {/* Generated pages may run scripts, but without this app's origin. */}
-      <iframe
-        key={file.path}
-        className="run-preview"
-        title={file.name}
-        sandbox="allow-scripts allow-forms allow-modals"
-        srcDoc={file.content}
-      />
+      {file && (
+        <div key={file.path} className="run-preview">
+          <iframe
+            title={file.name}
+            sandbox="allow-scripts allow-forms allow-modals"
+            srcDoc={file.content}
+          />
+        </div>
+      )}
     </section>
   );
 }
@@ -66,10 +79,17 @@ type OutputTabProps = {
 };
 
 function OutputTab({ label, active, onSelect }: OutputTabProps) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
   return (
     <Button
+      ref={ref}
       variant="plain"
       className="run-output-tab"
+      title={label}
       aria-pressed={active}
       onClick={onSelect}
     >

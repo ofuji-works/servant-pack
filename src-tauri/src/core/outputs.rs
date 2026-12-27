@@ -1,30 +1,29 @@
-//! Finds the HTML files that a Claude Code run produced.
+//! Reads the HTML files that a Claude Code session has made.
 //!
-//! Files are found by modification time rather than from tool events, because
-//! a run may also create them with shell commands.
+//! They are looked up in its directory rather than taken from tool events,
+//! because a run may also create them with shell commands.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_DEPTH: usize = 6;
-const MAX_FILES: usize = 10;
+const MAX_FILES: usize = 20;
 const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HtmlOutput {
     path: PathBuf,
+    // Relative to the directory of the session.
     name: String,
     modified_ms: u64,
     content: String,
 }
 
-/// Returns the HTML files under `root` changed at or after `since_ms`, newest
-/// first.
-pub fn read_html_outputs(root: &Path, since_ms: u64) -> Vec<HtmlOutput> {
-    let since = UNIX_EPOCH + Duration::from_millis(since_ms);
+/// Returns the most recently changed HTML files under `root`, newest first.
+pub fn read_html_outputs(root: &Path) -> Vec<HtmlOutput> {
     let mut found = Vec::new();
-    collect(root, since, MAX_DEPTH, &mut found);
+    collect(root, MAX_DEPTH, &mut found);
     found.sort_by(|a, b| b.cmp(a));
 
     found
@@ -33,7 +32,7 @@ pub fn read_html_outputs(root: &Path, since_ms: u64) -> Vec<HtmlOutput> {
         .filter_map(|(modified, path)| {
             let content = std::fs::read(&path).ok()?;
             Some(HtmlOutput {
-                name: path.file_name()?.to_string_lossy().into_owned(),
+                name: path.strip_prefix(root).ok()?.to_string_lossy().into_owned(),
                 modified_ms: modified.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64,
                 content: String::from_utf8_lossy(&content).into_owned(),
                 path,
@@ -42,7 +41,7 @@ pub fn read_html_outputs(root: &Path, since_ms: u64) -> Vec<HtmlOutput> {
         .collect()
 }
 
-fn collect(dir: &Path, since: SystemTime, depth: usize, found: &mut Vec<(SystemTime, PathBuf)>) {
+fn collect(dir: &Path, depth: usize, found: &mut Vec<(SystemTime, PathBuf)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -58,12 +57,11 @@ fn collect(dir: &Path, since: SystemTime, depth: usize, found: &mut Vec<(SystemT
         let path = entry.path();
         if metadata.is_dir() {
             if depth > 0 {
-                collect(&path, since, depth - 1, found);
+                collect(&path, depth - 1, found);
             }
         } else if metadata.is_file() && is_html(&path) && metadata.len() <= MAX_FILE_BYTES {
-            match metadata.modified() {
-                Ok(modified) if modified >= since => found.push((modified, path)),
-                _ => {}
+            if let Ok(modified) = metadata.modified() {
+                found.push((modified, path));
             }
         }
     }
@@ -76,17 +74,17 @@ fn is_html(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     #[test]
-    fn finds_only_html_changed_since_the_run_started() {
+    fn finds_visible_html_newest_first() {
         let root =
             std::env::temp_dir().join(format!("servant-pack-outputs-{}", std::process::id()));
         std::fs::create_dir_all(root.join("output")).unwrap();
         std::fs::create_dir_all(root.join(".claude")).unwrap();
-        let start = UNIX_EPOCH + Duration::from_secs(1_000);
         for (name, seconds) in [
-            ("old.html", 999),
             ("first.html", 1_000),
             ("output/second.HTML", 1_001),
             ("notes.md", 1_001),
@@ -101,12 +99,11 @@ mod tests {
                 .unwrap();
         }
 
-        let since_ms = start.duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
-        let outputs = read_html_outputs(&root, since_ms);
+        let outputs = read_html_outputs(&root);
         std::fs::remove_dir_all(&root).unwrap();
 
         let names: Vec<_> = outputs.iter().map(|o| o.name.as_str()).collect();
-        assert_eq!(names, ["second.HTML", "first.html"]);
+        assert_eq!(names, ["output/second.HTML", "first.html"]);
         assert_eq!(outputs[1].content, "first.html");
         assert_eq!(outputs[1].modified_ms, 1_000_000);
     }

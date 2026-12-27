@@ -4,24 +4,27 @@ import { listen } from "@tauri-apps/api/event";
 import type { Terminal } from "@xterm/xterm";
 import { isReadyForInput, typeMessage } from "./chatInput";
 import type { SentMessage } from "./chatInput";
-import { reduceRuns } from "./claudeRun";
+import { isRunning, reduceRuns } from "./claudeRun";
 import type { ClaudeEvent, ClaudeRun, RunAction } from "./claudeRun";
-import { addResult, isOutputOf, readHtmlOutputs } from "./runResults";
-import type { RunResult } from "./runResults";
+import { mergeFiles, readHtmlOutputs, resultOf } from "./runResults";
+import type { HtmlOutput, RunResult } from "./runResults";
 
 export type SessionTab = "workflows" | "skills" | "chat";
 
 /** One Claude Code with its own terminal and conversation. */
 export type Session = {
+  // A timestamp, which also names its directory in ~/.servantpack/sessions.
   id: string;
   // Shown to the user; a closed session's number is used again.
   number: number;
   // Holds the terminal, which moves between the views.
   host: HTMLElement;
   runs: ClaudeRun[];
+  // The files in its directory, in the order of their tabs.
+  files: HtmlOutput[];
   results: RunResult[];
-  // The earlier run whose files are shown instead of the latest one's.
-  viewedRunId: string | null;
+  // The path of the file on screen.
+  openFile: string | null;
   tab: SessionTab;
   // Whether home shows the terminal.
   terminalOpen: boolean;
@@ -38,7 +41,7 @@ type State = {
 };
 
 type SessionPatch = Partial<
-  Pick<Session, "viewedRunId" | "tab" | "terminalOpen" | "draft" | "sent">
+  Pick<Session, "openFile" | "tab" | "terminalOpen" | "draft" | "sent">
 >;
 
 type Action =
@@ -47,7 +50,8 @@ type Action =
   | { type: "activate"; id: string }
   | { type: "patch"; id: string; patch: SessionPatch }
   | { type: "run"; id: string; action: RunAction }
-  | { type: "result"; id: string; result: RunResult }
+  | { type: "files"; id: string; files: HtmlOutput[]; result?: RunResult }
+  | { type: "reveal"; id: string; runId: string; path: string }
   | { type: "unconfirmed"; id: string; sent: SentMessage };
 
 /** Has the same limit as src-tauri/src/handler/command/core/pty.rs. */
@@ -59,6 +63,8 @@ const CONFIRM_TIMEOUT_MS = 8000;
 // Claude Code reports a finished turn through a hook at about the same time as
 // it goes idle. Going idle without one means that the turn was interrupted.
 const INTERRUPT_GRACE_MS = 1500;
+// Lets the color of a finished run be seen before its file covers it.
+const REVEAL_DELAY_MS = 1400;
 
 export function lastRun(session: Session): ClaudeRun | null {
   return session.runs[session.runs.length - 1] ?? null;
@@ -72,8 +78,9 @@ function createSession(id: string, number: number): Session {
     number,
     host,
     runs: [],
+    files: [],
     results: [],
-    viewedRunId: null,
+    openFile: null,
     tab: "workflows",
     terminalOpen: false,
     draft: "",
@@ -85,8 +92,9 @@ function createSession(id: string, number: number): Session {
 function newSession(taken: Session[]): Session {
   let number = 1;
   while (taken.some((s) => s.number === number)) number += 1;
-  // Unique, so that late events of a closed session cannot reach a new one.
-  return createSession(`s${Date.now().toString(36)}`, number);
+  // Never used again, unlike the number, so neither files nor late events of a
+  // closed session can end up in a new one.
+  return createSession(`${Date.now()}`, number);
 }
 
 /** The terminals outlive a reload of the page, so find them again. */
@@ -131,7 +139,7 @@ function applyRunAction(
   const run = runs[runs.length - 1];
   if (run.id !== before?.id) {
     next.sent = null;
-    next.viewedRunId = null;
+    next.openFile = null;
     next.tab = "chat";
   }
   if (run.id !== before?.id || run.phase !== before.phase) {
@@ -183,11 +191,25 @@ function reduce(state: State, action: Action): State {
         applyRunAction(s, action.action, s.id === state.activeId),
       );
 
-    case "result":
-      return updateSession(state, action.id, (s) => ({
-        ...s,
-        results: addResult(s.results, action.result),
-      }));
+    case "files":
+      return updateSession(state, action.id, (s) => {
+        const { result } = action;
+        return {
+          ...s,
+          files: mergeFiles(s.files, action.files),
+          results: result
+            ? [...s.results.filter((r) => r.runId !== result.runId), result]
+            : s.results,
+        };
+      });
+
+    case "reveal":
+      return updateSession(state, action.id, (s) =>
+        // The user may have moved on by now.
+        s.openFile === null && lastRun(s)?.id === action.runId
+          ? { ...s, openFile: action.path }
+          : s,
+      );
 
     case "unconfirmed":
       return updateSession(state, action.id, (s) =>
@@ -211,9 +233,7 @@ export function useSessions() {
   const { sessions, activeId } = state;
   const active = sessions.find((s) => s.id === activeId) ?? sessions[0];
 
-  const sessionsRef = useRef(sessions);
   useEffect(() => {
-    sessionsRef.current = sessions;
     sessionStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
@@ -248,29 +268,26 @@ export function useSessions() {
     };
   }, []);
 
-  // Collect the files of runs that have just finished.
-  const collectedRef = useRef(new WeakSet<ClaudeRun>());
+  // Read the files at the start, which matters after a reload of the page, and
+  // whenever a run has ended.
+  const collectedRef = useRef(new Map<string, ClaudeRun | null>());
   useEffect(() => {
-    for (const session of sessions) {
-      const run = lastRun(session);
-      if (run?.phase !== "done" || collectedRef.current.has(run)) continue;
-      collectedRef.current.add(run);
-      readHtmlOutputs(run)
-        .catch((e) => {
-          console.error("failed to read html outputs", e);
-          return [];
-        })
+    for (const { id, runs } of sessions) {
+      const run = runs[runs.length - 1] ?? null;
+      if (isRunning(run) || collectedRef.current.get(id) === run) continue;
+      collectedRef.current.set(id, run);
+      readHtmlOutputs(id)
         .then((files) => {
-          const others = sessionsRef.current
-            .filter((s) => s.id !== session.id)
-            .flatMap((s) => s.runs);
-          const own = files.filter((f) => isOutputOf(f, run, others));
-          dispatch({
-            type: "result",
-            id: session.id,
-            result: { run, files: own },
-          });
-        });
+          const result = run ? resultOf(run, files) : undefined;
+          dispatch({ type: "files", id, files, result });
+          const path = result?.paths[0];
+          if (run?.phase !== "done" || !path) return;
+          window.setTimeout(
+            () => dispatch({ type: "reveal", id, runId: run.id, path }),
+            REVEAL_DELAY_MS,
+          );
+        })
+        .catch((e) => console.error("failed to read html outputs", e));
     }
   }, [sessions]);
 
@@ -310,16 +327,16 @@ export function useSessions() {
   const update = (patch: SessionPatch) =>
     dispatch({ type: "patch", id: active.id, patch });
 
-  /** Sends the draft. Returns false when Claude Code is not ready for it. */
-  const send = (): boolean => {
-    const { id, draft } = active;
+  /** Sends a message. Returns false when Claude Code is not ready for it. */
+  const sendText = (message: string, patch: SessionPatch): boolean => {
+    const { id } = active;
     const { term } = terminalOf(id);
     if (!term || !isReadyForInput(term)) return false;
 
-    const text = typeMessage(term, draft);
+    const text = typeMessage(term, message);
     if (!text) return true;
     const sent = { text, unconfirmed: false };
-    dispatch({ type: "patch", id, patch: { draft: "", sent } });
+    dispatch({ type: "patch", id, patch: { ...patch, sent } });
     window.setTimeout(
       () => dispatch({ type: "unconfirmed", id, sent }),
       CONFIRM_TIMEOUT_MS,
@@ -327,9 +344,15 @@ export function useSessions() {
     return true;
   };
 
+  const send = () => sendText(active.draft, { draft: "" });
+
+  /** Runs a skill in the active session, and shows it in the chat. */
+  const runSkill = (name: string) => sendText(`/${name}`, { tab: "chat" });
+
   const close = (id: string) => {
     window.clearTimeout(terminalOf(id).interruptTimer);
     terminalsRef.current.delete(id);
+    collectedRef.current.delete(id);
     dispatch({ type: "close", id });
     invoke("pty_close", { sessionId: id }).catch((e) =>
       console.error("pty_close failed", e),
@@ -344,6 +367,7 @@ export function useSessions() {
     activate: (id: string) => dispatch({ type: "activate", id }),
     update,
     send,
+    runSkill,
     interrupt: () => terminalOf(active.id).term?.input("\x1b"),
     focusTerminal: () => terminalOf(active.id).term?.focus(),
     terminalProps,

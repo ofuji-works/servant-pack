@@ -10,29 +10,31 @@ const MAX_ACTIVITIES = 4;
 
 type Props = {
   run: ClaudeRun;
-  files?: HtmlOutput[];
-  viewed: boolean;
-  onViewFiles: () => void;
+  files: HtmlOutput[];
+  // The path of the file on screen.
+  openFile: string | null;
+  onOpenFile: (path: string) => void;
 };
 
 /** A message to Claude Code together with what came back. */
-export function ChatTurn({ run, files = [], viewed, onViewFiles }: Props) {
+export function ChatTurn({ run, files, openFile, onOpenFile }: Props) {
   return (
     <>
       {run.prompt && <UserMessage text={run.prompt} />}
       <div className="chat-reply">
         <Answer run={run} />
-        {files.length > 0 && (
+        {files.map(({ path, name }) => (
           <Button
+            key={path}
             variant="plain"
             className="chat-files"
-            aria-pressed={viewed}
-            onClick={onViewFiles}
+            aria-pressed={path === openFile}
+            onClick={() => onOpenFile(path)}
           >
             <img src={windowIcon} alt="" />
-            <span>{files.map((f) => f.name).join("、")}</span>
+            <span>{name}</span>
           </Button>
-        )}
+        ))}
       </div>
     </>
   );

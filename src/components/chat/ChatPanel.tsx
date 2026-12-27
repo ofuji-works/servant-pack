@@ -3,7 +3,7 @@ import type { KeyboardEvent } from "react";
 import { Button, Textarea } from "@sun-asterisk/nova";
 import { isRunning } from "../../lib/claudeRun";
 import type { ClaudeRun } from "../../lib/claudeRun";
-import type { RunResult } from "../../lib/runResults";
+import type { HtmlOutput, RunResult } from "../../lib/runResults";
 import type { SentMessage } from "../../lib/chatInput";
 import { ChatTurn, UserMessage } from "./ChatTurn";
 
@@ -12,10 +12,11 @@ const FOLLOW_DISTANCE_PX = 40;
 
 type Props = {
   runs: ClaudeRun[];
+  files: HtmlOutput[];
   results: RunResult[];
-  // The run whose files are on screen.
-  viewedRunId: string | null;
-  onViewResult: (runId: string) => void;
+  // The path of the file on screen.
+  openFile: string | null;
+  onOpenFile: (path: string) => void;
   draft: string;
   onDraftChange: (draft: string) => void;
   // A message that Claude Code has not taken up yet.
@@ -26,9 +27,10 @@ type Props = {
 
 export function ChatPanel({
   runs,
+  files,
   results,
-  viewedRunId,
-  onViewResult,
+  openFile,
+  onOpenFile,
   draft,
   onDraftChange,
   pending,
@@ -42,6 +44,11 @@ export function ChatPanel({
   const running = isRunning(run);
   const sending = pending !== null && !pending.unconfirmed;
   const canSend = !running && !sending && draft.trim() !== "";
+
+  const filesOf = ({ id }: ClaudeRun) => {
+    const paths = results.find((result) => result.runId === id)?.paths ?? [];
+    return files.filter((f) => paths.includes(f.path));
+  };
 
   // A new message is always shown, even after scrolling back.
   useEffect(() => {
@@ -83,9 +90,9 @@ export function ChatPanel({
           <ChatTurn
             key={r.id}
             run={r}
-            files={results.find((result) => result.run.id === r.id)?.files}
-            viewed={r.id === viewedRunId}
-            onViewFiles={() => onViewResult(r.id)}
+            files={filesOf(r)}
+            openFile={openFile}
+            onOpenFile={onOpenFile}
           />
         ))}
         {pending && (

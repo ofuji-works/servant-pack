@@ -1,10 +1,15 @@
+use std::path::PathBuf;
+
 use tauri::{Emitter, Manager};
+
+use crate::core::session_dir;
 
 #[derive(derive_new::new)]
 pub struct PtySession {
     master: Box<dyn portable_pty::MasterPty + Send>,
     writer: Box<dyn std::io::Write + Send>,
     child: Box<dyn portable_pty::Child + Send + Sync>,
+    dir: PathBuf,
 }
 
 /// Terminal output together with the session it belongs to.
@@ -23,7 +28,15 @@ impl PtySession {
         std::thread::spawn(move || {
             let _ = self.child.kill();
             let _ = self.child.wait();
+            self.clean_up();
         });
+    }
+
+    /// Drops the directory of a session that made nothing.
+    pub fn clean_up(&self) {
+        if let Err(e) = session_dir::remove_if_empty(&self.dir) {
+            eprintln!("failed to remove {}: {e}", self.dir.display());
+        }
     }
 }
 
@@ -53,14 +66,28 @@ impl Pty<'_> {
             .home_dir()
             .map_err(|e| anyhow::anyhow!("pty:open error: failed to resolve home: {}", e))?;
         let cwd = home.join(".servantpack");
+        let dir = session_dir::path(&cwd, session_id)
+            .and_then(|dir| std::fs::create_dir_all(&dir).map(|()| dir))
+            .map_err(|e| anyhow::anyhow!("pty:open error: failed to create directory: {}", e))?;
 
         let mut cmd = portable_pty::CommandBuilder::new("bash");
         cmd.cwd(cwd);
         cmd.arg("-c");
         cmd.arg(
             "while true; do printf '\\033c'; \
-             claude ${SERVANT_PACK_CLAUDE_SETTINGS:+--settings \"$SERVANT_PACK_CLAUDE_SETTINGS\"}; \
+             claude --append-system-prompt \"$SERVANT_PACK_INSTRUCTIONS\" \
+             ${SERVANT_PACK_CLAUDE_SETTINGS:+--settings \"$SERVANT_PACK_CLAUDE_SETTINGS\"}; \
              sleep 1; done",
+        );
+        cmd.env(
+            "SERVANT_PACK_INSTRUCTIONS",
+            format!(
+                "This session has its own output directory: {}. Create every new file for the \
+                 user in it, also when the user gives only a file name or a skill names another \
+                 directory. The app shows the user the HTML files from there. Save elsewhere only \
+                 if the user explicitly asks for another place. Tell subagents the same.",
+                dir.display()
+            ),
         );
         // Without the events the terminal still works, so do not fail here.
         match crate::core::claude_events::settings_for(&app, session_id) {
@@ -126,7 +153,7 @@ impl Pty<'_> {
             .take_writer()
             .map_err(|e| anyhow::anyhow!("pty:open error: {}", e.to_string()))?;
 
-        Ok(PtySession::new(pair.master, writer, child))
+        Ok(PtySession::new(pair.master, writer, child, dir))
     }
 
     pub fn write(&mut self, data: &str) -> anyhow::Result<()> {

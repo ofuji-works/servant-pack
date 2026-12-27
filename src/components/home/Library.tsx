@@ -61,26 +61,32 @@ export function WorkflowLibrary({
 }
 
 type SkillLibraryProps = {
+  onRunSkill: (name: string) => void;
   onOpenMarket: () => void;
 };
 
-export function SkillLibrary({ onOpenMarket }: SkillLibraryProps) {
+export function SkillLibrary({ onRunSkill, onOpenMarket }: SkillLibraryProps) {
   const [skillsState, setSkillsState] = useState<SkillsState>({
     status: "loading",
   });
 
   useEffect(() => {
     let cancelled = false;
-    listSkillSummaries()
-      .then((skills) => {
-        if (!cancelled) setSkillsState({ status: "ready", skills });
-      })
-      .catch((e) => {
-        console.error("failed to list skills", e);
-        if (!cancelled) setSkillsState({ status: "error" });
-      });
+    const load = () =>
+      listSkillSummaries()
+        .then((skills) => {
+          if (!cancelled) setSkillsState({ status: "ready", skills });
+        })
+        .catch((e) => {
+          console.error("failed to list skills", e);
+          if (!cancelled) setSkillsState({ status: "error" });
+        });
+    load();
+    // Skills may have been added outside the app in the meantime.
+    window.addEventListener("focus", load);
     return () => {
       cancelled = true;
+      window.removeEventListener("focus", load);
     };
   }, []);
 
@@ -94,13 +100,18 @@ export function SkillLibrary({ onOpenMarket }: SkillLibraryProps) {
             : undefined
         }
       />
-      <SkillList state={skillsState} />
+      <SkillList state={skillsState} onRun={onRunSkill} />
       <LibraryLink onClick={onOpenMarket}>Marketでスキルを探す</LibraryLink>
     </>
   );
 }
 
-function SkillList({ state }: { state: SkillsState }) {
+type SkillListProps = {
+  state: SkillsState;
+  onRun: (name: string) => void;
+};
+
+function SkillList({ state, onRun }: SkillListProps) {
   if (state.status !== "ready" || state.skills.length === 0) {
     const message =
       state.status === "loading"
@@ -118,14 +129,21 @@ function SkillList({ state }: { state: SkillsState }) {
   return (
     <ul className="library-list">
       {state.skills.map((skill) => (
-        <li key={skill.name} className="library-row">
-          <span className="library-tile library-tile-skill">
-            <img src={skillIcon} alt="" />
-          </span>
-          <LibraryText name={skill.name} detail={skillDetail(skill)} />
-          <Badge variant="label" className="skill-badge">
-            取得済み
-          </Badge>
+        <li key={skill.name}>
+          <Button
+            variant="plain"
+            className="library-row skill-row"
+            aria-label={`${skill.name}を実行`}
+            onClick={() => onRun(skill.name)}
+          >
+            <span className="library-tile library-tile-skill">
+              <img src={skillIcon} alt="" />
+            </span>
+            <LibraryText name={skill.name} detail={skillDetail(skill)} />
+            <span className="skill-run" aria-hidden>
+              実行
+            </span>
+          </Button>
         </li>
       ))}
     </ul>
@@ -153,16 +171,16 @@ function LibraryHeading({ title, count }: { title: string; count?: number }) {
 
 function LibraryText({ name, detail }: { name: string; detail: string }) {
   return (
-    <div className="library-text">
-      <p className="library-name" title={name}>
+    <span className="library-text">
+      <span className="library-name" title={name}>
         {name}
-      </p>
+      </span>
       {detail !== "" && (
-        <p className="library-detail" title={detail}>
+        <span className="library-detail" title={detail}>
           {detail}
-        </p>
+        </span>
       )}
-    </div>
+    </span>
   );
 }
 

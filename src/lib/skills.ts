@@ -158,7 +158,8 @@ export async function listSkills(): Promise<ExtensionEntry[]> {
   return entries
     .filter(
       (e) =>
-        e.isDirectory &&
+        // Skills kept elsewhere are often linked into the directory.
+        (e.isDirectory || e.isSymlink) &&
         !e.name.startsWith(".") &&
         !e.name.startsWith(STAGING_PREFIX),
     )

@@ -10,6 +10,15 @@ const MAX_SESSIONS: usize = 5;
 #[derive(Default)]
 pub struct PtyState(Mutex<HashMap<String, PtySession>>);
 
+impl PtyState {
+    /// Called when the app quits, which ends the sessions by itself.
+    pub fn clean_up(&self) {
+        if let Ok(sessions) = self.0.lock() {
+            sessions.values().for_each(PtySession::clean_up);
+        }
+    }
+}
+
 #[tauri::command]
 pub fn pty_open(
     app: tauri::AppHandle,

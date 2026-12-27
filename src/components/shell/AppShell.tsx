@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useToast } from "../../context/ToastContext";
+import { isRunning } from "../../lib/claudeRun";
 import { lastRun, useSessions } from "../../lib/sessions";
 import type { AppView } from "../../types/view";
 import { ChatPanel } from "../chat/ChatPanel";
 import { HomeView } from "../home/HomeView";
 import { SkillLibrary, WorkflowLibrary } from "../home/Library";
+import { RunOutput } from "../run/RunOutput";
 import { SessionPanel } from "../session/SessionPanel";
 import { SettingsPane } from "../settings/SettingsPane";
 import { Terminal } from "../terminal/Terminal";
@@ -23,14 +25,14 @@ export function AppShell() {
   const { active, ...sessions } = useSessions();
   const run = lastRun(active);
 
-  const { viewedRunId } = active;
+  // An open file covers the particles that tell how a run is going.
   const runOnScreen =
     view === "home" &&
-    (!viewedRunId || viewedRunId === run?.id || active.terminalOpen);
+    (active.terminalOpen || !active.openFile || !isRunning(run));
 
-  const viewResult = (runId: string) =>
-    // Asking for a result means looking at it rather than at the terminal.
-    sessions.update({ viewedRunId: runId, terminalOpen: false });
+  const openFile = (path: string | null) =>
+    // Asking for a file means looking at it rather than at the terminal.
+    sessions.update({ openFile: path, terminalOpen: false });
 
   const answerInTerminal =
     run?.phase === "awaiting" && view === "home" && active.terminalOpen;
@@ -51,7 +53,7 @@ export function AppShell() {
   };
 
   const openRun = () => {
-    sessions.update({ viewedRunId: null });
+    if (isRunning(run)) sessions.update({ openFile: null });
     navigate("home");
   };
 
@@ -66,9 +68,19 @@ export function AppShell() {
     navigate("home");
   };
 
+  const showNotReady = () =>
+    showToast("info", "Claude Code の準備ができるまでお待ちください");
+
   const sendMessage = () => {
-    if (!sessions.send()) {
-      showToast("info", "Claude Code の準備ができるまでお待ちください");
+    if (!sessions.send()) showNotReady();
+  };
+
+  const runSkill = (name: string) => {
+    const sending = active.sent !== null && !active.sent.unconfirmed;
+    if (isRunning(run) || sending) {
+      showToast("info", "実行中の命令が終わってから、もう一度お試しください");
+    } else if (!sessions.runSkill(name)) {
+      showNotReady();
     }
   };
 
@@ -98,8 +110,16 @@ export function AppShell() {
           <HomeView
             terminal={active.terminalOpen && terminal}
             run={run}
-            results={active.results}
-            viewedRunId={viewedRunId}
+            output={
+              active.files.length > 0 && (
+                <RunOutput
+                  key={active.id}
+                  files={active.files}
+                  openFile={active.openFile}
+                  onOpenFile={openFile}
+                />
+              )
+            }
             panel={
               <SessionPanel
                 title={`セッション ${active.number}`}
@@ -121,6 +141,7 @@ export function AppShell() {
                   ),
                   skills: (
                     <SkillLibrary
+                      onRunSkill={runSkill}
                       onOpenMarket={() => showUnavailable("Market")}
                     />
                   ),
@@ -128,14 +149,11 @@ export function AppShell() {
                     <ChatPanel
                       key={active.id}
                       runs={active.runs}
+                      files={active.files}
                       results={active.results}
                       // The terminal covers the files while it is open.
-                      viewedRunId={
-                        active.terminalOpen
-                          ? null
-                          : (viewedRunId ?? run?.id ?? null)
-                      }
-                      onViewResult={viewResult}
+                      openFile={active.terminalOpen ? null : active.openFile}
+                      onOpenFile={openFile}
                       draft={active.draft}
                       onDraftChange={(draft) => sessions.update({ draft })}
                       pending={active.sent}

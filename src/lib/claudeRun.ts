@@ -7,7 +7,6 @@ export type ClaudeEvent = {
   prompt: string | null;
   toolName: string | null;
   toolUseId: string | null;
-  filePath: string | null;
   detail: string | null;
   reply: string | null;
   error: string | null;
@@ -25,10 +24,7 @@ export type RunActivity = {
   id: string;
   label: string;
   detail: string | null;
-  filePath: string | null;
   at: number;
-  // Set once a tool has finished.
-  endAt: number | null;
   current: boolean;
 };
 
@@ -93,9 +89,7 @@ function append(
       id: `${run.activities.length}`,
       label,
       detail: null,
-      filePath: null,
       at,
-      endAt: null,
       current,
     },
   ];
@@ -130,9 +124,7 @@ function applyEvent(run: ClaudeRun, event: ClaudeEvent): ClaudeRun {
             id: event.toolUseId ?? `${run.activities.length}`,
             label: toolLabel(event.toolName),
             detail: event.detail,
-            filePath: event.filePath,
             at,
-            endAt: null,
             current: true,
           },
         ],
@@ -143,7 +135,7 @@ function applyEvent(run: ClaudeRun, event: ClaudeEvent): ClaudeRun {
         ...run,
         phase: "thinking",
         activities: run.activities.map((a) =>
-          a.id === event.toolUseId ? { ...a, current: false, endAt: at } : a,
+          a.id === event.toolUseId ? { ...a, current: false } : a,
         ),
       };
     case "PermissionRequest":

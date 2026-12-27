@@ -42,7 +42,6 @@ struct ClaudeEvent {
     prompt: Option<String>,
     tool_name: Option<String>,
     tool_use_id: Option<String>,
-    file_path: Option<String>,
     detail: Option<String>,
     reply: Option<String>,
     error: Option<String>,
@@ -179,9 +178,6 @@ fn parse_event(session_id: String, body: &[u8]) -> Option<ClaudeEvent> {
         prompt: text("prompt"),
         tool_name: text("tool_name"),
         tool_use_id: text("tool_use_id"),
-        file_path: payload["tool_input"]["file_path"]
-            .as_str()
-            .map(str::to_string),
         detail: tool_detail(&payload["tool_input"]),
         reply: text("last_assistant_message"),
         error: text("error_details").or_else(|| text("error")),

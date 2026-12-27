@@ -1,6 +1,8 @@
 pub mod core;
 pub mod handler;
 
+use tauri::Manager;
+
 use crate::handler::command::core::outputs::read_html_outputs;
 use crate::handler::command::core::pty::{pty_close, pty_open, pty_resize, pty_write, PtyState};
 use crate::handler::command::core::zip::extract_zip;
@@ -22,6 +24,11 @@ pub fn run() {
             extract_zip,
             read_html_outputs
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<PtyState>().clean_up();
+            }
+        });
 }
