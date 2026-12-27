@@ -22,6 +22,7 @@ import skillIcon from "../../assets/skillroom/skill-doc.svg";
 type Tab = "workflows" | "skills";
 
 type Props = {
+  onOpenChat: () => void;
   onRunWorkflow: () => void;
   onOpenWorkspace: () => void;
   onOpenMarket: () => void;
@@ -33,6 +34,7 @@ type SkillsState =
   | { status: "ready"; skills: SkillSummary[] };
 
 export function LibraryPanel({
+  onOpenChat,
   onRunWorkflow,
   onOpenWorkspace,
   onOpenMarket,
@@ -79,6 +81,13 @@ export function LibraryPanel({
           <img src={tab === "skills" ? skillsOn : skillsOff} alt="" />
         </TabsTrigger>
       </TabsList>
+      <Button
+        variant="plain"
+        className="header-button library-chat"
+        onClick={onOpenChat}
+      >
+        チャットを開く
+      </Button>
 
       <TabsContent value="workflows" className="library-content">
         <LibraryHeading title="WORKFLOWS" count={SAMPLE_WORKFLOWS.length} />

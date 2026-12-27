@@ -14,12 +14,9 @@ export function TerminalSlot({ host }: Props) {
 
   useLayoutEffect(() => {
     const slot = ref.current;
-    if (!slot) return;
-    slot.appendChild(host);
-    return () => {
-      // Another slot may already have taken the host over.
-      if (host.parentNode === slot) slot.removeChild(host);
-    };
+    // Reattaching would drop the focus. No cleanup is needed either: the host
+    // leaves the document together with the slot.
+    if (slot && host.parentNode !== slot) slot.appendChild(host);
   }, [host]);
 
   return <div ref={ref} className="terminal-slot" />;

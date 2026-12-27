@@ -10,9 +10,22 @@ import { fixWebKitGtkIme } from "./webkitGtkIme";
 type Props = {
   // Lets the owner focus the terminal.
   termRef: RefObject<XTerm | null>;
+  // Reports whether Claude Code is waiting for input rather than working.
+  onIdleChange: (idle: boolean) => void;
+  onInput: (data: string) => void;
 };
 
-export function Terminal({ termRef }: Props) {
+// Claude Code starts the window title with this mark while it is idle, and
+// with a spinner while it works.
+const IDLE_TITLE_MARK = "✳";
+
+export function Terminal({ termRef, onIdleChange, onInput }: Props) {
+  // The terminal lives as long as the app, so it reads the latest callbacks.
+  const callbacksRef = useRef({ onIdleChange, onInput });
+  useEffect(() => {
+    callbacksRef.current = { onIdleChange, onInput };
+  });
+
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -37,6 +50,10 @@ export function Terminal({ termRef }: Props) {
     fit.fit();
     termRef.current = term;
     const stopImeFix = fixWebKitGtkIme(term, container);
+
+    term.onTitleChange((title) =>
+      callbacksRef.current.onIdleChange(title.startsWith(IDLE_TITLE_MARK)),
+    );
 
     let unlisten: UnlistenFn | undefined;
     let dispose = false;
@@ -65,6 +82,7 @@ export function Terminal({ termRef }: Props) {
       if (dispose) return;
 
       term.onData((data) => {
+        callbacksRef.current.onInput(data);
         invoke("pty_write", { data }).catch((e) =>
           console.error("pty_write failed", e),
         );

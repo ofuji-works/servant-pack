@@ -35,7 +35,7 @@ export function Editor() {
           style={{ height: "100%" }}
         />
       </TabsContent>
-      <TabsContent value="preview" className="editor-body editor-preview">
+      <TabsContent value="preview" className="editor-body editor-preview markdown">
         <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
       </TabsContent>
     </Tabs>

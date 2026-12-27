@@ -33,7 +33,16 @@ impl Pty<'_> {
         let mut cmd = portable_pty::CommandBuilder::new("bash");
         cmd.cwd(cwd);
         cmd.arg("-c");
-        cmd.arg("while true; do printf '\\033c'; claude; sleep 1; done");
+        cmd.arg(
+            "while true; do printf '\\033c'; \
+             claude ${SERVANT_PACK_CLAUDE_SETTINGS:+--settings \"$SERVANT_PACK_CLAUDE_SETTINGS\"}; \
+             sleep 1; done",
+        );
+        // Without the events the terminal still works, so do not fail here.
+        match crate::core::claude_events::start(app.clone()) {
+            Ok(settings) => cmd.env("SERVANT_PACK_CLAUDE_SETTINGS", settings),
+            Err(e) => eprintln!("claude events disabled: {e}"),
+        }
 
         let child = pair
             .slave

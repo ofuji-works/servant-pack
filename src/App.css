@@ -95,13 +95,19 @@ body {
   line-height: 16px;
 }
 
+.app-header-start {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
 .app-header-actions {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.terminal-toggle {
+.header-button {
   gap: 7px;
   height: 30px;
   padding: 6px 11px;
@@ -114,10 +120,11 @@ body {
   line-height: 16px;
 }
 
-.terminal-toggle:hover {
+.header-button:hover {
   background-color: var(--color-sds-surface-secondary--ref);
 }
 
+.header-run,
 .terminal-toggle[aria-pressed="true"] {
   border-color: #55436e;
   background-color: #342b4c;
@@ -548,6 +555,344 @@ body {
   letter-spacing: 0.7px;
 }
 
+/* ---------- Chat ---------- */
+
+.library-chat {
+  position: absolute;
+  top: 20px;
+  right: 15px;
+}
+
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chat-header h2 {
+  color: #f1edf9;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+}
+
+.chat-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  color: #ece7f7;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.chat-log:focus-visible {
+  outline: 2px solid #7755e8;
+  outline-offset: 2px;
+}
+
+.chat-log > * {
+  flex-shrink: 0;
+}
+
+.chat-empty,
+.chat-note {
+  color: #b8afcb;
+  font-size: 11px;
+}
+
+.chat-empty {
+  margin: auto;
+  text-align: center;
+}
+
+.chat-user {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 8px 11px;
+  border: 1px solid #5e4986;
+  border-radius: 12px 12px 3px 12px;
+  background-color: #38295a;
+  white-space: pre-wrap;
+}
+
+.chat-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chat-reply .markdown {
+  min-width: 0;
+}
+
+.chat-reply .markdown > :first-child {
+  margin-top: 0;
+}
+
+.chat-reply .markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.chat-reply .markdown :is(h1, h2, h3) {
+  font-size: 13px;
+}
+
+.chat-reply .markdown :is(pre, code) {
+  font-size: 11px;
+}
+
+.chat-reply .markdown table {
+  display: block;
+  overflow-x: auto;
+}
+
+.chat-files {
+  align-self: flex-start;
+  gap: 7px;
+  max-width: 100%;
+  height: 30px;
+  padding: 6px 10px;
+  border: 1px solid #39334c;
+  border-radius: 8px;
+  background-color: #211e31;
+  color: #dcd0f7;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.chat-files:hover {
+  background-color: #2b263d;
+}
+
+.chat-files[aria-pressed="true"] {
+  border-color: #5e4986;
+  background-color: #2d2546;
+}
+
+.chat-files span,
+.chat-activities span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-activities {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-activities li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #bcb2cb;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.chat-activities li[data-current] {
+  color: #e9dfff;
+}
+
+.chat-composer {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 9px 11px;
+  border-color: #42374f;
+  background-color: #191725;
+  color: #ece7f7;
+  font-size: 12px;
+  line-height: 18px;
+  resize: none;
+}
+
+.chat-action {
+  align-self: flex-end;
+  height: 30px;
+  padding: 6px 16px;
+  font-size: 12px;
+}
+
+/* ---------- Claude run ---------- */
+
+/* Takes the same area as the output surface. */
+.run-stage {
+  position: absolute;
+  inset: 20px 27px 20px 382px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.run-heading {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.run-phase {
+  margin-bottom: 3px;
+  color: #beb0e6;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 1.4px;
+}
+
+.run-heading h2 {
+  margin-bottom: 3px;
+  color: #f5f1fd;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 38px;
+  letter-spacing: -0.5px;
+}
+
+.run-description {
+  color: #b5abc8;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.run-status {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid #493a62;
+  border-radius: 7px;
+  background-color: #2b2541;
+  color: #e6d7ff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.run-glass {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 24px;
+  overflow: auto;
+  border: 1px solid #ad91e07a;
+  border-radius: 16px;
+  background-color: #1b172c59;
+  box-shadow: 0 9px 20px -5px #0906195e;
+}
+
+.run-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  text-align: center;
+}
+
+.run-current-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background-color: #2e2543;
+  color: #d8c9f3;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.run-message-title {
+  color: #efe9fb;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 33px;
+}
+
+.run-message-note {
+  color: #beb3d0;
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+.run-output {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #2c2a40;
+  border-radius: 15px;
+  background-color: #191926;
+}
+
+.run-output-tabs {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.run-output-tab {
+  flex-shrink: 0;
+  gap: 8px;
+  height: 29px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  color: #aaa8c0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 17px;
+}
+
+.run-output-tab[aria-pressed="true"] {
+  background-color: #2d2546;
+  color: #f6f4fc;
+}
+
+.run-output .output-toolbar {
+  gap: 12px;
+  padding: 0 10px;
+}
+
+.run-preview {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background-color: #ffffff;
+}
+
 /* ---------- Particle sphere ---------- */
 
 /* Centered like the design, but kept clear of the panel in narrow windows. */
@@ -653,76 +998,76 @@ body {
 }
 
 /* nova resets element styles, so rendered Markdown needs its own. */
-.editor-preview :is(h1, h2, h3) {
+.markdown :is(h1, h2, h3) {
   margin: 1.2em 0 0.6em;
   font-weight: 700;
   line-height: 1.3;
 }
 
-.editor-preview h1 {
+.markdown h1 {
   font-size: 1.75rem;
 }
 
-.editor-preview h2 {
+.markdown h2 {
   font-size: 1.4rem;
 }
 
-.editor-preview h3 {
+.markdown h3 {
   font-size: 1.15rem;
 }
 
-.editor-preview :is(p, ul, ol, pre, table, blockquote) {
+.markdown :is(p, ul, ol, pre, table, blockquote) {
   margin: 0.75em 0;
 }
 
-.editor-preview :is(ul, ol) {
+.markdown :is(ul, ol) {
   padding-left: 1.5em;
 }
 
-.editor-preview ul {
+.markdown ul {
   list-style: disc;
 }
 
-.editor-preview ol {
+.markdown ol {
   list-style: decimal;
 }
 
-.editor-preview blockquote {
+.markdown blockquote {
   padding-left: 1em;
   border-left: 3px solid var(--color-sds-border-strong--ref);
   color: var(--color-sds-text-secondary--ref);
 }
 
-.editor-preview :is(pre, code) {
+.markdown :is(pre, code) {
   border-radius: 4px;
   background-color: var(--app-bar);
   font-size: 0.9em;
 }
 
-.editor-preview pre {
+.markdown pre {
   padding: 0.75rem;
   overflow-x: auto;
 }
 
-.editor-preview code {
+.markdown code {
   padding: 0.1em 0.3em;
 }
 
-.editor-preview pre code {
+.markdown pre code {
   padding: 0;
 }
 
-.editor-preview a {
+.markdown a {
   color: var(--color-sds-text-link--ref);
   text-decoration: underline;
 }
 
-.editor-preview :is(th, td) {
+.markdown :is(th, td) {
   padding: 0.3em 0.6em;
   border: 1px solid var(--color-sds-border-basic--ref);
 }
 
-.editor-preview th {
+.markdown th {
   background-color: var(--app-row);
 }
 

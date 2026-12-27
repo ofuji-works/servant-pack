@@ -1,6 +1,7 @@
 pub mod core;
 pub mod handler;
 
+use crate::handler::command::core::outputs::read_html_outputs;
 use crate::handler::command::core::pty::{pty_open, pty_resize, pty_write, PtyState};
 use crate::handler::command::core::zip::extract_zip;
 use crate::handler::hook::core::setup_handler;
@@ -17,7 +18,8 @@ pub fn run() {
             pty_open,
             pty_write,
             pty_resize,
-            extract_zip
+            extract_zip,
+            read_html_outputs
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
