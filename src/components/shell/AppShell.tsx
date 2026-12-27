@@ -25,6 +25,9 @@ export function AppShell() {
   const { active, ...sessions } = useSessions();
   const run = lastRun(active);
 
+  // Kept here so that a finished run does not turn green again on every visit.
+  const [settledRunIds, setSettledRunIds] = useState<string[]>([]);
+
   // An open file covers the particles that tell how a run is going.
   const runOnScreen =
     view === "home" &&
@@ -110,6 +113,10 @@ export function AppShell() {
           <HomeView
             terminal={active.terminalOpen && terminal}
             run={run}
+            settled={run !== null && settledRunIds.includes(run.id)}
+            onSettled={() =>
+              run && setSettledRunIds((prev) => [...prev, run.id])
+            }
             output={
               active.files.length > 0 && (
                 <RunOutput
