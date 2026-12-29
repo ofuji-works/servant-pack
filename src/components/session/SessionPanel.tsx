@@ -1,12 +1,8 @@
 import type { ReactNode } from "react";
-import {
-  Button,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@sun-asterisk/nova";
+import { Button, Tabs, TabsContent } from "@sun-asterisk/nova";
 import type { SessionTab } from "../../lib/sessions";
+import { IconTabsList } from "../IconTabsList";
+import type { IconTab } from "../IconTabsList";
 import flowOn from "../../assets/skillroom/flow-toggle.svg";
 import flowOff from "../../assets/skillroom/flow-toggle-off.svg";
 import skillsOn from "../../assets/skillroom/skills-toggle-on.svg";
@@ -15,14 +11,7 @@ import chatOn from "../../assets/skillroom/chat-toggle.svg";
 import chatOff from "../../assets/skillroom/chat-toggle-off.svg";
 import terminalIcon from "../../assets/skillroom/terminal.svg";
 
-type TabItem = {
-  value: SessionTab;
-  label: string;
-  iconOn: string;
-  iconOff: string;
-};
-
-const TABS: TabItem[] = [
+const TABS: IconTab<SessionTab>[] = [
   {
     value: "workflows",
     label: "ワークフロー",
@@ -80,19 +69,7 @@ export function SessionPanel({
         value={tab}
         onValueChange={(value) => onTabChange(value as SessionTab)}
       >
-        <TabsList className="library-toggle" aria-label="表示の切り替え">
-          {TABS.map(({ value, label, iconOn, iconOff }) => (
-            <TabsTrigger
-              key={value}
-              value={value}
-              className="library-toggle-item"
-              aria-label={label}
-              title={label}
-            >
-              <img src={tab === value ? iconOn : iconOff} alt="" />
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <IconTabsList label="表示の切り替え" tabs={TABS} value={tab} />
         {TABS.map(({ value }) => (
           <TabsContent key={value} value={value} className="library-content">
             {contents[value]}

@@ -1,3 +1,8 @@
+:root {
+  /* The left column of the work and the skill screen. */
+  --side-width: 335px;
+}
+
 /*
  * Component styling comes from @sun-asterisk/nova. This file maps the Skillroom
  * palette onto nova's semantic tokens and adds app layout. It is unlayered, so
@@ -410,7 +415,7 @@ body {
   bottom: 20px;
   left: 27px;
   gap: 13px;
-  width: 335px;
+  width: var(--side-width);
   padding: 15px;
   border: 1px solid #524664;
   border-radius: 16px;
@@ -1223,13 +1228,8 @@ body {
   inset: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
   padding: 21px 27px 20px;
   color: #f3effb;
-}
-
-.ext-view .wf-title {
-  margin-bottom: 0;
 }
 
 .ext-columns {
@@ -1242,18 +1242,12 @@ body {
 
 .ext-side {
   flex-shrink: 0;
-  width: 300px;
+  width: var(--side-width);
   min-height: 0;
 }
 
-.ext-tabs {
+.ext-import {
   flex-shrink: 0;
-  margin-bottom: 0;
-  overflow: hidden;
-}
-
-.ext-tabs [role="tab"][data-state="active"] {
-  border-color: var(--color-sds-surface-primary--ref);
 }
 
 .ext-list-area {
@@ -1305,9 +1299,156 @@ body {
   line-height: 26px;
 }
 
-.ext-detail-header button {
+.ext-actions {
+  display: flex;
   flex-shrink: 0;
+  gap: 8px;
   margin-left: auto;
+}
+
+.ext-files {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.file-tree {
+  flex-shrink: 0;
+  width: 180px;
+  padding: 10px 8px;
+  overflow-y: auto;
+  border-right: 1px solid #393149;
+}
+
+.file-tree ul ul,
+.file-tree ul .file-tree-message {
+  margin-left: 12px;
+}
+
+.file-tree-message {
+  padding: 5px 7px;
+  color: #9995b1;
+  font-size: 11px;
+}
+
+.file-tree-item {
+  justify-content: flex-start;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 5px 7px;
+  border-radius: 7px;
+  color: #cdc4e4;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.file-tree-item:hover {
+  background-color: #28233b;
+}
+
+.file-tree-item[aria-current] {
+  background-color: #362b4d;
+  color: #f6f4fc;
+}
+
+.file-tree-item img {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+}
+
+.file-tree-arrow {
+  flex-shrink: 0;
+  width: 13px;
+  text-align: center;
+}
+
+.file-tree-arrow::before {
+  content: "▸";
+}
+
+.file-tree-item[aria-expanded="true"] .file-tree-arrow::before {
+  content: "▾";
+}
+
+.file-tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-tree-unsaved {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background-color: #f0d1a0;
+}
+
+.ext-file {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ext-file-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 18px;
+  border-bottom: 1px solid #393149;
+  color: #b3aec7;
+  font-size: 12px;
+}
+
+.ext-file-bar > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-detail-body.ext-source {
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.ext-editor {
+  flex: 1;
+  min-height: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ext-editor .cm-editor,
+.ext-editor .cm-gutters {
+  background-color: #171622;
+}
+
+.ext-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.ext-loading {
+  padding: 18px;
+}
+
+.ext-unsaved {
+  flex-shrink: 0;
+  color: #f0d1a0;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
 }
 
 .ext-detail-body {
@@ -1412,13 +1553,6 @@ body {
   color: #f3effb;
 }
 
-.wf-intro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
 .wf-eyebrow {
   color: #c9baff;
   font-size: 10px;
@@ -1435,16 +1569,11 @@ body {
   letter-spacing: -0.7px;
 }
 
-.wf-lead {
-  color: #b3aec7;
-  font-size: 13px;
-  line-height: 19px;
-}
-
-.wf-intro-actions {
+.wf-heading-actions {
   display: flex;
   flex-shrink: 0;
   gap: 8px;
+  margin-left: auto;
 }
 
 .wf-button,
@@ -1544,6 +1673,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
 }
 
 .wf-panel-heading h3 {

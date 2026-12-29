@@ -153,7 +153,13 @@ function skillDetail({ version, description }: SkillSummary): string {
     .join("  ·  ");
 }
 
-function LibraryHeading({ title, count }: { title: string; count?: number }) {
+export function LibraryHeading({
+  title,
+  count,
+}: {
+  title: string;
+  count?: number;
+}) {
   return (
     <div className="library-heading">
       <h2 className="library-title">{title}</h2>

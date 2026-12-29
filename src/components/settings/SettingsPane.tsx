@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Button,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@sun-asterisk/nova";
+import { Button, Tabs, TabsContent } from "@sun-asterisk/nova";
+import { openPath } from "@tauri-apps/plugin-opener";
 import type {
   ExtensionDocument,
   ExtensionKind,
@@ -18,6 +13,7 @@ import {
   importAgent,
   listAgents,
   readAgent,
+  writeAgent,
 } from "../../lib/agents";
 import {
   SkillExistsError,
@@ -26,12 +22,35 @@ import {
   importSkill,
   listSkills,
   readSkill,
+  skillPath,
 } from "../../lib/skills";
+import {
+  SKILL_MD,
+  readSkillFile,
+  useSkillFile,
+  writeSkillFile,
+} from "../../lib/skillFiles";
+import { parseFrontmatterField } from "../../lib/frontmatter";
+import {
+  draftKey,
+  fileContent,
+  isChanged,
+  newDraft,
+} from "../../lib/drafts";
+import type { Draft, Drafts } from "../../lib/drafts";
+import { IconTabsList } from "../IconTabsList";
+import type { IconTab } from "../IconTabsList";
+import { LibraryHeading } from "../home/Library";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ConflictDialog } from "./ConflictDialog";
-import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
 import { ExtensionDetail } from "./ExtensionDetail";
 import { ExtensionList } from "./ExtensionList";
+import { FileTree } from "./FileTree";
 import { ImportModal } from "./ImportModal";
+import agentsOff from "../../assets/skillroom/agent-toggle.svg";
+import agentsOn from "../../assets/skillroom/agent-toggle-on.svg";
+import skillsOff from "../../assets/skillroom/skills-toggle.svg";
+import skillsOn from "../../assets/skillroom/skills-toggle-on.svg";
 import plusIcon from "../../assets/skillroom/wf-plus.svg";
 
 const KINDS: ExtensionKind[] = ["skill", "agent"];
@@ -40,6 +59,11 @@ const LABELS: Record<ExtensionKind, string> = {
   skill: "スキル",
   agent: "エージェント",
 };
+
+const TABS: IconTab<ExtensionKind>[] = [
+  { value: "skill", label: LABELS.skill, iconOn: skillsOn, iconOff: skillsOff },
+  { value: "agent", label: LABELS.agent, iconOn: agentsOn, iconOff: agentsOff },
+];
 
 type Documents = {
   status: "loading" | "error" | "ready";
@@ -72,8 +96,14 @@ async function loadDocuments(
   );
 }
 
+type Props = {
+  // Kept by the owner, so that they survive a visit to another view.
+  drafts: Drafts;
+  onDraftsChange: (update: (drafts: Drafts) => Drafts) => void;
+};
+
 /** The skills and agents of the app: a list, and what the chosen one says. */
-export function SettingsPane() {
+export function SettingsPane({ drafts, onDraftsChange }: Props) {
   const { showToast } = useToast();
   const [kind, setKind] = useState<ExtensionKind>("skill");
   const [loaded, setLoaded] = useState<Record<ExtensionKind, Documents>>({
@@ -83,9 +113,18 @@ export function SettingsPane() {
   const [selectedName, setSelectedName] = useState<
     Record<ExtensionKind, string | null>
   >({ skill: null, agent: null });
+  // The open file of each skill, unless that is its SKILL.md.
+  const [openFiles, setOpenFiles] = useState<Record<string, string>>({});
+  // Counts how often the files were loaded.
+  const [revision, setRevision] = useState(0);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  // What to ask about the draft on screen.
+  const [question, setQuestion] = useState<"discard" | "overwrite" | null>(
+    null,
+  );
 
   const load = useCallback(async (kind: ExtensionKind) => {
     let next: Documents;
@@ -96,6 +135,7 @@ export function SettingsPane() {
       next = { status: "error", documents: [] };
     }
     setLoaded((prev) => ({ ...prev, [kind]: next }));
+    setRevision((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -110,6 +150,74 @@ export function SettingsPane() {
   const selected =
     documents.find((d) => d.name === selectedName[kind]) ?? documents[0];
   const label = LABELS[kind];
+  const skill = kind === "skill" && selected ? selected.name : null;
+  const path =
+    skill === null
+      ? `${selected?.name}.md`
+      : (openFiles[skill] ?? SKILL_MD);
+  const [skillFile, setSkillFile] = useSkillFile(skill, path, revision);
+  const file =
+    skill === null && selected
+      ? { content: selected.content, problem: "ファイルを読み込めませんでした" }
+      : skillFile;
+  const key = selected && draftKey(kind, selected.name, path);
+  const draft = key ? drafts[key] : undefined;
+
+  const setDraft = (next: Draft | null) =>
+    onDraftsChange(({ [key]: _, ...rest }) =>
+      next ? { ...rest, [key]: next } : rest,
+    );
+
+  const hasUnsaved = (prefix: string) =>
+    Object.entries(drafts).some(
+      ([key, draft]) => key.startsWith(prefix) && isChanged(draft),
+    );
+
+  const save = async (overwrite: boolean) => {
+    if (!draft) return;
+    const { name } = selected;
+    setSaving(true);
+    try {
+      // Claude or another editor may have changed the file in the meantime.
+      const current =
+        skill === null
+          ? await readAgent(name)
+          : (await readSkillFile(skill, path)).content;
+      if (!overwrite && current !== draft.base) {
+        setQuestion("overwrite");
+        return;
+      }
+      const content = fileContent(draft);
+      if (skill === null) await writeAgent(name, content);
+      else {
+        await writeSkillFile(skill, path, content);
+        setSkillFile({ content });
+      }
+      await load(kind);
+      setDraft(null);
+      showToast("success", `「${path}」を保存しました`);
+    } catch (e) {
+      showToast("error", `「${path}」を保存できませんでした: ${String(e)}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openInBrowser = async () => {
+    if (skill === null) return;
+    try {
+      await openPath(await skillPath(skill, path));
+    } catch (e) {
+      console.error("openPath failed", e);
+      showToast("error", "ブラウザで開けませんでした");
+    }
+  };
+
+  const stopEditing = () => {
+    if (!draft) return;
+    if (isChanged(draft)) setQuestion("discard");
+    else setDraft(null);
+  };
 
   const select = (name: string) =>
     setSelectedName((prev) => ({ ...prev, [kind]: name }));
@@ -119,6 +227,13 @@ export function SettingsPane() {
     setDeleting(null);
     try {
       await (kind === "agent" ? deleteAgent(deleting) : deleteSkill(deleting));
+      const prefix = draftKey(kind, deleting);
+      onDraftsChange((drafts) =>
+        Object.fromEntries(
+          Object.entries(drafts).filter(([key]) => !key.startsWith(prefix)),
+        ),
+      );
+      setOpenFiles(({ [deleting]: _, ...rest }) => rest);
       showToast("success", `「${deleting}」を削除しました`);
     } catch (e) {
       showToast("error", `「${deleting}」を削除できませんでした: ${String(e)}`);
@@ -163,35 +278,18 @@ export function SettingsPane() {
   };
 
   return (
-    <div className="ext-view">
-      <header className="wf-intro">
-        <div>
-          <p className="wf-eyebrow">SKILL LIBRARY</p>
-          <h2 className="wf-title">スキル</h2>
-        </div>
-        <Button
-          variant="plain"
-          className="wf-button-primary"
-          onClick={() => setImportOpen(true)}
-        >
-          <img src={plusIcon} alt="" />
-          {label}を取り込む
-        </Button>
-      </header>
-
+    <div className="ext-view" role="region" aria-label="スキル">
       <Tabs
         className="ext-columns"
         value={kind}
         onValueChange={(value) => setKind(value as ExtensionKind)}
       >
         <div className="wf-panel ext-side">
-          <TabsList className="ext-tabs" aria-label="種類">
-            {KINDS.map((k) => (
-              <TabsTrigger key={k} value={k}>
-                {LABELS[k]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+          <IconTabsList label="種類" tabs={TABS} value={kind} />
+          <LibraryHeading
+            title={kind === "skill" ? "SKILLS" : "AGENTS"}
+            count={status === "ready" ? documents.length : undefined}
+          />
           <TabsContent value={kind} className="ext-list-area">
             {documents.length === 0 ? (
               <p className="wf-message" role="status">
@@ -204,18 +302,61 @@ export function SettingsPane() {
             ) : (
               <ExtensionList
                 documents={documents}
+                isUnsaved={(name) => hasUnsaved(draftKey(kind, name))}
+                disabled={saving}
                 selected={selected.name}
                 onSelect={select}
               />
             )}
           </TabsContent>
+          <Button
+            variant="plain"
+            className="wf-button-primary ext-import"
+            onClick={() => setImportOpen(true)}
+          >
+            <img src={plusIcon} alt="" />
+            {label}を取り込む
+          </Button>
         </div>
 
         {selected ? (
           <ExtensionDetail
-            // Starts every document at its top.
             key={`${kind}/${selected.name}`}
-            document={selected}
+            name={selected.name}
+            version={
+              selected.content &&
+              parseFrontmatterField(selected.content, "version")
+            }
+            tree={
+              skill !== null && (
+                <FileTree
+                  skill={skill}
+                  revision={revision}
+                  openFile={path}
+                  isUnsaved={(path) => {
+                    const draft = drafts[draftKey(kind, skill, path)];
+                    return draft !== undefined && isChanged(draft);
+                  }}
+                  disabled={saving}
+                  onOpen={(path) =>
+                    setOpenFiles((prev) => ({ ...prev, [skill]: path }))
+                  }
+                />
+              )
+            }
+            path={path}
+            file={file}
+            draft={draft ?? null}
+            locked={saving || question !== null}
+            onEdit={() =>
+              file &&
+              file.content !== null &&
+              setDraft(newDraft(file.content))
+            }
+            onChange={(text) => draft && setDraft({ ...draft, text })}
+            onSave={() => save(false)}
+            onCancel={stopEditing}
+            onOpenInBrowser={openInBrowser}
             onDelete={() => setDeleting(selected.name)}
           />
         ) : (
@@ -238,10 +379,38 @@ export function SettingsPane() {
       )}
 
       {deleting !== null && (
-        <DeleteConfirmDialog
-          name={deleting}
+        <ConfirmDialog
+          title={`「${deleting}」を削除しますか？`}
+          description="この操作は元に戻せません。"
+          action="削除"
           onConfirm={confirmDelete}
           onCancel={() => setDeleting(null)}
+        />
+      )}
+
+      {question === "discard" && (
+        <ConfirmDialog
+          title="編集内容を破棄しますか？"
+          description="保存していない変更は失われます。"
+          action="破棄"
+          onConfirm={() => {
+            setQuestion(null);
+            setDraft(null);
+          }}
+          onCancel={() => setQuestion(null)}
+        />
+      )}
+
+      {question === "overwrite" && (
+        <ConfirmDialog
+          title="ファイルが別の場所で変更されています"
+          description="編集を始めた後に、アプリの外か Claude が変更しました。上書きすると、その変更は失われます。"
+          action="上書き"
+          onConfirm={() => {
+            setQuestion(null);
+            void save(true);
+          }}
+          onCancel={() => setQuestion(null)}
         />
       )}
 

@@ -6,6 +6,7 @@ import {
   readDir,
   readTextFile,
   remove,
+  writeTextFile,
 } from "@tauri-apps/plugin-fs";
 import type { ExtensionEntry } from "../types/extension";
 
@@ -96,4 +97,15 @@ export async function readAgent(name: string): Promise<string> {
   validateName(name);
   const dir = await agentsDir();
   return readTextFile(await join(dir, `${name}.md`));
+}
+
+export async function writeAgent(
+  name: string,
+  content: string,
+): Promise<void> {
+  validateName(name);
+  const dir = await agentsDir();
+  await writeTextFile(await join(dir, `${name}.md`), content, {
+    create: false,
+  });
 }

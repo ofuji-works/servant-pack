@@ -10,27 +10,37 @@ import {
 } from "@sun-asterisk/nova";
 
 type Props = {
-  name: string;
+  title: string;
+  description: string;
+  // What the button that goes ahead says.
+  action: string;
   onConfirm: () => void;
   onCancel: () => void;
 };
 
-export function DeleteConfirmDialog({ name, onConfirm, onCancel }: Props) {
+/** Asks before something is lost. */
+export function ConfirmDialog({
+  title,
+  description,
+  action,
+  onConfirm,
+  onCancel,
+}: Props) {
   return (
     <Modal open onOpenChange={(open) => !open && onCancel()}>
       <ModalContent size="small">
         <ModalHeader showCloseButton={false}>
-          <ModalTitle>「{name}」を削除しますか？</ModalTitle>
+          <ModalTitle>{title}</ModalTitle>
         </ModalHeader>
         <ModalBody>
-          <ModalDescription>この操作は元に戻せません。</ModalDescription>
+          <ModalDescription>{description}</ModalDescription>
         </ModalBody>
         <ModalFooter>
           <Button variant="secondary" onClick={onCancel}>
             キャンセル
           </Button>
           <Button variant="danger" onClick={onConfirm}>
-            削除
+            {action}
           </Button>
         </ModalFooter>
       </ModalContent>

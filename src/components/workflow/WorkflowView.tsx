@@ -34,27 +34,7 @@ export function WorkflowView({
   onOpenSkills,
 }: Props) {
   return (
-    <div className="wf-view">
-      <header className="wf-intro">
-        <div>
-          <p className="wf-eyebrow">WORKFLOW LIBRARY</p>
-          <h2 className="wf-title">マイワークフロー</h2>
-          <p className="wf-lead">
-            保存したワークフローをクリックするだけで、組み合わせたスキルが順に動きます。
-          </p>
-        </div>
-        <div className="wf-intro-actions">
-          <Button variant="plain" className="wf-button-primary" onClick={onCreate}>
-            <img src={plusIcon} alt="" />
-            新規作成
-          </Button>
-          <Button variant="plain" className="wf-button" onClick={onOpenMarket}>
-            <img src={shopIcon} alt="" />
-            マーケットを見る
-          </Button>
-        </div>
-      </header>
-
+    <div className="wf-view" role="region" aria-label="ワークフロー">
       <div className="wf-columns">
         <div className="wf-main">
           <section className="wf-panel wf-recent" aria-label="最近の実行">
@@ -101,6 +81,24 @@ export function WorkflowView({
             <div className="wf-panel-heading">
               <h3>保存済みワークフロー</h3>
               {status === "ready" && <span>{workflows.length} 件</span>}
+              <div className="wf-heading-actions">
+                <Button
+                  variant="plain"
+                  className="wf-button"
+                  onClick={onOpenMarket}
+                >
+                  <img src={shopIcon} alt="" />
+                  マーケットを見る
+                </Button>
+                <Button
+                  variant="plain"
+                  className="wf-button-primary"
+                  onClick={onCreate}
+                >
+                  <img src={plusIcon} alt="" />
+                  新規作成
+                </Button>
+              </div>
             </div>
             {workflows.length === 0 ? (
               <p className="wf-message" role="status">

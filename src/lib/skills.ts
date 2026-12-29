@@ -181,6 +181,14 @@ export async function readSkill(name: string): Promise<string> {
   return readTextFile(await join(dir, name, "SKILL.md"));
 }
 
+/** Where a file of a skill is; `path` is relative to the skill. */
+export async function skillPath(name: string, path: string): Promise<string> {
+  validateName(name);
+  const parts = path.split("/").filter(Boolean);
+  if (parts.includes("..")) throw new Error(`invalid path "${path}"`);
+  return join(await skillsDir(), name, ...parts);
+}
+
 export async function importSkill(
   srcPath: string,
   opts: ImportMode,

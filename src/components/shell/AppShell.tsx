@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useToast } from "../../context/ToastContext";
 import { isRunning } from "../../lib/claudeRun";
+import type { Drafts } from "../../lib/drafts";
 import { lastRun, useSessions } from "../../lib/sessions";
 import { useWorkflows } from "../../lib/workflows";
 import type { Workflow, WorkflowDraft } from "../../lib/workflows";
@@ -39,6 +40,7 @@ export function AppShell() {
     ...workflows
   } = useWorkflows();
   const [editing, setEditing] = useState<WorkflowDraft | null>(null);
+  const [drafts, setDrafts] = useState<Drafts>({});
   const { active, ...sessions } = useSessions();
   const run = lastRun(active);
 
@@ -211,7 +213,9 @@ export function AppShell() {
         {view === "settings" && (
           <PreferencesView onWorkDirectoryChange={sessions.restartUnused} />
         )}
-        {view === "extensions" && <SettingsPane />}
+        {view === "extensions" && (
+          <SettingsPane drafts={drafts} onDraftsChange={setDrafts} />
+        )}
       </main>
       {/* Always mounted: claude starts with its session and runs while hidden. */}
       {sessions.sessions.map((session) =>
