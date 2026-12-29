@@ -1,7 +1,10 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::core::database::DatabaseState;
 use crate::core::pty::{Pty, PtySession};
+use crate::core::work_directory;
 
 // Each session runs its own Claude Code. The UI has the same limit.
 const MAX_SESSIONS: usize = 5;
@@ -19,30 +22,37 @@ impl PtyState {
     }
 }
 
+/// Returns the directory that the session works in, if the user chose one.
 #[tauri::command]
 pub fn pty_open(
     app: tauri::AppHandle,
     state: tauri::State<'_, PtyState>,
+    database: tauri::State<'_, DatabaseState>,
     session_id: String,
     cols: u16,
     rows: u16,
-) -> Result<(), String> {
+) -> Result<Option<PathBuf>, String> {
     // The ID becomes part of a URL.
     if session_id.is_empty() || !session_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return Err("invalid session id".to_string());
     }
     let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
-    if sessions.contains_key(&session_id) {
-        return Ok(());
+    if let Some(session) = sessions.get(&session_id) {
+        return Ok(session.work_dir().map(Path::to_path_buf));
     }
     if sessions.len() >= MAX_SESSIONS {
         return Err(format!("cannot open more than {MAX_SESSIONS} sessions"));
     }
 
-    let session = Pty::open(app, &session_id, cols, rows).map_err(|e| e.to_string())?;
+    let work_dir = {
+        let connection = database.0.lock().map_err(|e| e.to_string())?;
+        work_directory::chosen(&connection).map_err(|e| e.to_string())?
+    };
+    let session =
+        Pty::open(app, &session_id, work_dir.clone(), cols, rows).map_err(|e| e.to_string())?;
     sessions.insert(session_id, session);
 
-    Ok(())
+    Ok(work_dir)
 }
 
 #[tauri::command]

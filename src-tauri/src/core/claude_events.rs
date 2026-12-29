@@ -6,6 +6,7 @@
 use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -50,8 +51,13 @@ struct ClaudeEvent {
 /// The base URL of the endpoint, once it has been started.
 static ENDPOINT: Mutex<Option<String>> = Mutex::new(None);
 
-/// Returns the value to pass to `claude --settings` in the given session.
-pub fn settings_for(app: &tauri::AppHandle, session_id: &str) -> anyhow::Result<String> {
+/// Returns the value to pass to `claude --settings` in the given session, which
+/// may write to its output directory without asking.
+pub fn settings_for(
+    app: &tauri::AppHandle,
+    session_id: &str,
+    output_dir: &Path,
+) -> anyhow::Result<String> {
     let mut endpoint = ENDPOINT
         .lock()
         .map_err(|e| anyhow::anyhow!("endpoint lock: {e}"))?;
@@ -59,7 +65,7 @@ pub fn settings_for(app: &tauri::AppHandle, session_id: &str) -> anyhow::Result<
         *endpoint = Some(start(app.clone())?);
     }
     let base = endpoint.as_deref().unwrap_or_default();
-    Ok(settings(&format!("{base}/{session_id}")))
+    Ok(settings(&format!("{base}/{session_id}"), output_dir))
 }
 
 /// Starts the endpoint and returns its base URL.
@@ -84,7 +90,7 @@ fn start(app: tauri::AppHandle) -> anyhow::Result<String> {
     Ok(base)
 }
 
-fn settings(url: &str) -> String {
+fn settings(url: &str, output_dir: &Path) -> String {
     let hooks: serde_json::Map<String, Value> = HOOK_EVENTS
         .iter()
         .map(|name| {
@@ -92,7 +98,12 @@ fn settings(url: &str) -> String {
             (name.to_string(), json!([{ "hooks": [hook] }]))
         })
         .collect();
-    json!({ "hooks": hooks }).to_string()
+    json!({
+        "hooks": hooks,
+        // A rule for an absolute path starts with two slashes.
+        "permissions": { "allow": [format!("Edit(/{}/**)", output_dir.display())] },
+    })
+    .to_string()
 }
 
 fn random_u64() -> u64 {
@@ -265,11 +276,19 @@ mod tests {
 
     #[test]
     fn registers_every_event_with_the_endpoint() {
-        let value: Value = serde_json::from_str(&settings("http://127.0.0.1:1/t")).unwrap();
+        let value: Value = serde_json::from_str(&settings(
+            "http://127.0.0.1:1/t",
+            Path::new("/app/sessions/1"),
+        ))
+        .unwrap();
         for name in HOOK_EVENTS {
             let hook = &value["hooks"][name][0]["hooks"][0];
             assert_eq!(hook["type"], "http");
             assert_eq!(hook["url"], "http://127.0.0.1:1/t");
         }
+        assert_eq!(
+            value["permissions"]["allow"],
+            json!(["Edit(//app/sessions/1/**)"])
+        );
     }
 }

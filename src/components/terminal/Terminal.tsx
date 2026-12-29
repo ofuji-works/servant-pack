@@ -13,6 +13,8 @@ type Props = {
   // Reports whether Claude Code is waiting for input rather than working.
   onIdleChange: (idle: boolean) => void;
   onInput: (data: string) => void;
+  // Tells where it works, or null for the app's own directory.
+  onOpened: (directory: string | null) => void;
 };
 
 type PtyData = {
@@ -29,12 +31,18 @@ export function Terminal({
   onTerminal,
   onIdleChange,
   onInput,
+  onOpened,
 }: Props) {
   // The terminal lives as long as its session, so it reads the latest
   // callbacks.
-  const callbacksRef = useRef({ onTerminal, onIdleChange, onInput });
+  const callbacksRef = useRef({
+    onTerminal,
+    onIdleChange,
+    onInput,
+    onOpened,
+  });
   useEffect(() => {
-    callbacksRef.current = { onTerminal, onIdleChange, onInput };
+    callbacksRef.current = { onTerminal, onIdleChange, onInput, onOpened };
   });
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -82,16 +90,17 @@ export function Terminal({
           return;
         }
         unlisten = stop;
-        await invoke("pty_open", {
+        const directory = await invoke<string | null>("pty_open", {
           sessionId,
           cols: term.cols,
           rows: term.rows,
         });
+        if (!dispose) callbacksRef.current.onOpened(directory);
       } catch (e) {
         console.error("pty_open failed", e);
         if (!dispose) {
           term.write(
-            "ターミナルを起動できませんでした。デスクトップアプリ (pnpm tauri dev) で開いているか確認してください。",
+            `ターミナルを起動できませんでした。設定の作業ディレクトリを確認してください。\r\n${e}`,
           );
         }
         return;

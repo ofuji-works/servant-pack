@@ -10,6 +10,7 @@ import { ChatPanel } from "../chat/ChatPanel";
 import { HomeView } from "../home/HomeView";
 import { SkillLibrary, WorkflowLibrary } from "../home/Library";
 import { RunOutput } from "../run/RunOutput";
+import { PreferencesView } from "../preferences/PreferencesView";
 import { SessionPanel } from "../session/SessionPanel";
 import { SettingsPane } from "../settings/SettingsPane";
 import { Terminal } from "../terminal/Terminal";
@@ -69,8 +70,22 @@ export function AppShell() {
     setView("home");
   };
 
-  const showNotReady = () =>
-    showToast("info", "Claude Code の準備ができるまでお待ちください");
+  const showNotReady = () => {
+    if (!active.directory) {
+      showToast("info", "Claude Code の準備ができるまでお待ちください");
+      return;
+    }
+    // It may be asking whether the user trusts the directory.
+    flushSync(() => {
+      sessions.update({ terminalOpen: true });
+      setView("home");
+    });
+    focusTerminal();
+    showToast(
+      "info",
+      "Claude Code の準備ができていません。フォルダを信頼するか聞かれていたら、ターミナルで答えてください",
+    );
+  };
 
   const sendMessage = () => {
     if (!sessions.send()) showNotReady();
@@ -141,6 +156,7 @@ export function AppShell() {
             panel={
               <SessionPanel
                 title={`セッション ${active.number}`}
+                directory={active.directory}
                 tab={active.tab}
                 onTabChange={(tab) => sessions.update({ tab })}
                 terminalOpen={active.terminalOpen}
@@ -191,6 +207,9 @@ export function AppShell() {
             onOpenMarket={() => showUnavailable("Market")}
             onOpenSkills={() => setView("extensions")}
           />
+        )}
+        {view === "settings" && (
+          <PreferencesView onWorkDirectoryChange={sessions.restartUnused} />
         )}
         {view === "extensions" && (
           <section className="app-panel" aria-label="スキル">

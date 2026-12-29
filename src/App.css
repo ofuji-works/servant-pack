@@ -447,6 +447,19 @@ body {
   line-height: 22px;
 }
 
+.session-header > div {
+  min-width: 0;
+}
+
+.session-header p {
+  overflow: hidden;
+  color: #a7a5bd;
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .session-tabs {
   display: flex;
   flex: 1;
@@ -1759,6 +1772,46 @@ body {
   color: #b3aec7;
   font-size: 12px;
   line-height: 18px;
+}
+
+/* ---------- Preferences ---------- */
+
+.pref-directory {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pref-directory button {
+  flex-shrink: 0;
+}
+
+.pref-path {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 7px 11px;
+  border: 1px solid #35334b;
+  border-radius: 8px;
+  background-color: #171622;
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.pref-error {
+  color: #f0a3ab;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.pref-notes {
+  padding-left: 16px;
+  color: #9995b1;
+  font-size: 11px;
+  line-height: 18px;
+  list-style: disc;
 }
 
 /* ---------- Workflow builder ---------- */

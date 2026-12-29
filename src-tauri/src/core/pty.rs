@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tauri::{Emitter, Manager};
 
@@ -10,6 +10,8 @@ pub struct PtySession {
     writer: Box<dyn std::io::Write + Send>,
     child: Box<dyn portable_pty::Child + Send + Sync>,
     dir: PathBuf,
+    // Where Claude Code works, if the user chose a directory.
+    work_dir: Option<PathBuf>,
 }
 
 /// Terminal output together with the session it belongs to.
@@ -21,6 +23,10 @@ struct PtyData<'a> {
 }
 
 impl PtySession {
+    pub fn work_dir(&self) -> Option<&Path> {
+        self.work_dir.as_deref()
+    }
+
     /// Ends the shell loop. The kernel then hangs up on the Claude Code running
     /// in the foreground, because the shell led the terminal session.
     pub fn close(mut self) {
@@ -49,6 +55,7 @@ impl Pty<'_> {
     pub fn open(
         app: tauri::AppHandle,
         session_id: &str,
+        work_dir: Option<PathBuf>,
         cols: u16,
         rows: u16,
     ) -> anyhow::Result<PtySession> {
@@ -65,32 +72,47 @@ impl Pty<'_> {
             .path()
             .home_dir()
             .map_err(|e| anyhow::anyhow!("pty:open error: failed to resolve home: {}", e))?;
-        let cwd = home.join(".servantpack");
-        let dir = session_dir::path(&cwd, session_id)
+        let app_dir = home.join(".servantpack");
+        if let Some(work_dir) = work_dir.as_deref().filter(|dir| !dir.is_dir()) {
+            anyhow::bail!("the work directory {} does not exist", work_dir.display());
+        }
+        let dir = session_dir::path(&app_dir, session_id)
             .and_then(|dir| std::fs::create_dir_all(&dir).map(|()| dir))
             .map_err(|e| anyhow::anyhow!("pty:open error: failed to create directory: {}", e))?;
 
         let mut cmd = portable_pty::CommandBuilder::new("bash");
-        cmd.cwd(cwd);
+        cmd.cwd(work_dir.as_ref().unwrap_or(&app_dir));
         cmd.arg("-c");
         cmd.arg(
             "while true; do printf '\\033c'; \
              claude --append-system-prompt \"$SERVANT_PACK_INSTRUCTIONS\" \
+             ${SERVANT_PACK_ADD_DIR:+--add-dir \"$SERVANT_PACK_ADD_DIR\"} \
              ${SERVANT_PACK_CLAUDE_SETTINGS:+--settings \"$SERVANT_PACK_CLAUDE_SETTINGS\"}; \
              sleep 1; done",
         );
+        // The UI tells from the title whether Claude Code is ready and idle.
+        cmd.env_remove("CLAUDE_CODE_DISABLE_TERMINAL_TITLE");
+        let project_files = if work_dir.is_some() {
+            // Gives access to the skills of the app from somewhere else.
+            cmd.env("SERVANT_PACK_ADD_DIR", &app_dir);
+            "Files that belong to the project in the working directory are the exception: create \
+             and edit those in place. "
+        } else {
+            ""
+        };
         cmd.env(
             "SERVANT_PACK_INSTRUCTIONS",
             format!(
                 "This session has its own output directory: {}. Create every new file for the \
                  user in it, also when the user gives only a file name or a skill names another \
-                 directory. The app shows the user the HTML files from there. Save elsewhere only \
-                 if the user explicitly asks for another place. Tell subagents the same.",
+                 directory. {project_files}The app shows the user the HTML files from the output \
+                 directory. Save elsewhere only if the user explicitly asks for another place. \
+                 Tell subagents the same.",
                 dir.display()
             ),
         );
         // Without the events the terminal still works, so do not fail here.
-        match crate::core::claude_events::settings_for(&app, session_id) {
+        match crate::core::claude_events::settings_for(&app, session_id, &dir) {
             Ok(settings) => cmd.env("SERVANT_PACK_CLAUDE_SETTINGS", settings),
             Err(e) => eprintln!("claude events disabled: {e}"),
         }
@@ -153,7 +175,7 @@ impl Pty<'_> {
             .take_writer()
             .map_err(|e| anyhow::anyhow!("pty:open error: {}", e.to_string()))?;
 
-        Ok(PtySession::new(pair.master, writer, child, dir))
+        Ok(PtySession::new(pair.master, writer, child, dir, work_dir))
     }
 
     pub fn write(&mut self, data: &str) -> anyhow::Result<()> {

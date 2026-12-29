@@ -1,7 +1,7 @@
 //! The directory that keeps what a Claude Code session makes.
 //!
-//! Claude Code itself runs in the app's directory, because it asks for trust in
-//! every other one and reads its project settings only from where it runs.
+//! Claude Code itself runs in the work directory, because it would ask for trust
+//! in every new one.
 
 use std::io;
 use std::path::{Path, PathBuf};

@@ -35,6 +35,8 @@ const TABS: TabItem[] = [
 
 type Props = {
   title: string;
+  // Where it works, unless that is the app's own directory.
+  directory: string | null;
   tab: SessionTab;
   onTabChange: (tab: SessionTab) => void;
   terminalOpen: boolean;
@@ -45,6 +47,7 @@ type Props = {
 /** The left side of home: everything that belongs to the current session. */
 export function SessionPanel({
   title,
+  directory,
   tab,
   onTabChange,
   terminalOpen,
@@ -54,7 +57,14 @@ export function SessionPanel({
   return (
     <section className="session-panel" aria-label={title}>
       <header className="session-header">
-        <h2>{title}</h2>
+        <div>
+          <h2>{title}</h2>
+          {directory && (
+            <p title={directory}>
+              {directory.split(/[\\/]/).filter(Boolean).pop() ?? directory}
+            </p>
+          )}
+        </div>
         <Button
           variant="plain"
           className="header-button terminal-toggle"

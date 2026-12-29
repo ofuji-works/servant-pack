@@ -42,7 +42,12 @@ const ITEMS: DockItem[] = [
     view: "extensions",
   },
   { label: "Market", icon: marketIcon, className: "dock-item-market" },
-  { label: "設定", icon: settingsIcon, className: "dock-item-settings" },
+  {
+    label: "設定",
+    icon: settingsIcon,
+    className: "dock-item-settings",
+    view: "settings",
+  },
 ];
 
 export function Dock({ view, onNavigate, onUnavailable }: Props) {

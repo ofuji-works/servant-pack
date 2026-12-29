@@ -19,6 +19,10 @@ const MIGRATIONS: &[&str] = &[
         steps       JSONB   NOT NULL DEFAULT (jsonb('[]'))
             CHECK (json_valid(steps, 8) AND json_type(steps) = 'array')
     )",
+    "CREATE TABLE settings (
+        key   TEXT NOT NULL PRIMARY KEY,
+        value TEXT NOT NULL
+    )",
 ];
 
 /// Opens the database, creating or updating it as needed.

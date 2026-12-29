@@ -28,6 +28,8 @@ export type Session = {
   number: number;
   // Holds the terminal, which moves between the views.
   host: HTMLElement;
+  // Where it works, unless that is the app's own directory.
+  directory: string | null;
   runs: ClaudeRun[];
   // The files in its directory, in the order of their tabs.
   files: HtmlOutput[];
@@ -52,12 +54,16 @@ type State = {
 };
 
 type SessionPatch = Partial<
-  Pick<Session, "openFile" | "tab" | "terminalOpen" | "draft" | "sent">
+  Pick<
+    Session,
+    "directory" | "openFile" | "tab" | "terminalOpen" | "draft" | "sent"
+  >
 >;
 
 type Action =
   | { type: "add"; session: Session }
   | { type: "close"; id: string }
+  | { type: "replace"; id: string; session: Session }
   | { type: "activate"; id: string }
   | { type: "patch"; id: string; patch: SessionPatch }
   | { type: "run"; id: string; action: RunAction }
@@ -91,6 +97,7 @@ function createSession(id: string, number: number): Session {
     id,
     number,
     host,
+    directory: null,
     runs: [],
     files: [],
     results: [],
@@ -196,6 +203,18 @@ function reduce(state: State, action: Action): State {
       );
     }
 
+    case "replace":
+      return {
+        ...state,
+        sessions: state.sessions.map((s) =>
+          s.id === action.id
+            ? { ...action.session, tab: s.tab, draft: s.draft }
+            : s,
+        ),
+        activeId:
+          state.activeId === action.id ? action.session.id : state.activeId,
+      };
+
     case "activate":
       return {
         ...updateSession(state, action.id, (s) => ({ ...s, unread: false })),
@@ -287,6 +306,9 @@ function reduce(state: State, action: Action): State {
 /** What is known about a session's terminal outside of rendering. */
 type TerminalState = {
   term: Terminal | null;
+  // Whether Claude Code has been idle once. Until then it may be asking whether
+  // the user trusts the directory, which a message must not answer.
+  started: boolean;
   idle: boolean;
   interruptTimer: number | undefined;
 };
@@ -311,7 +333,12 @@ export function useSessions() {
   const terminalOf = useCallback((id: string): TerminalState => {
     let terminal = terminalsRef.current.get(id);
     if (!terminal) {
-      terminal = { term: null, idle: true, interruptTimer: undefined };
+      terminal = {
+        term: null,
+        started: false,
+        idle: true,
+        interruptTimer: undefined,
+      };
       terminalsRef.current.set(id, terminal);
     }
     return terminal;
@@ -375,6 +402,7 @@ export function useSessions() {
     },
     onIdleChange: (idle: boolean) => {
       const terminal = terminalOf(session.id);
+      if (idle) terminal.started = true;
       if (idle === terminal.idle) return;
       terminal.idle = idle;
       if (idle) checkForInterrupt(session.id, false);
@@ -386,6 +414,8 @@ export function useSessions() {
         checkForInterrupt(session.id, true);
       }
     },
+    onOpened: (directory: string | null) =>
+      dispatch({ type: "patch", id: session.id, patch: { directory } }),
   });
 
   const update = (patch: SessionPatch) =>
@@ -397,8 +427,8 @@ export function useSessions() {
     message: string,
     patch: SessionPatch,
   ): boolean => {
-    const { term } = terminalOf(id);
-    if (!term || !isReadyForInput(term)) return false;
+    const { term, started } = terminalOf(id);
+    if (!term || !started || !isReadyForInput(term)) return false;
 
     const text = typeMessage(term, message);
     if (!text) return true;
@@ -466,14 +496,30 @@ export function useSessions() {
     return () => timers.forEach((timer) => window.clearInterval(timer));
   }, [executions]);
 
-  const close = (id: string) => {
+  const endTerminal = (id: string) => {
     window.clearTimeout(terminalOf(id).interruptTimer);
     terminalsRef.current.delete(id);
     collectedRef.current.delete(id);
-    dispatch({ type: "close", id });
-    invoke("pty_close", { sessionId: id }).catch((e) =>
+    return invoke("pty_close", { sessionId: id }).catch((e) =>
       console.error("pty_close failed", e),
     );
+  };
+
+  const close = (id: string) => {
+    dispatch({ type: "close", id });
+    void endTerminal(id);
+  };
+
+  /** Starts the sessions again in which nothing has been said yet. */
+  const restartUnused = () => {
+    sessions
+      .filter((s) => s.runs.length === 0 && s.sent === null)
+      .forEach(async ({ id, number }, index) => {
+        // The backend counts the old one until it is closed.
+        await endTerminal(id);
+        const session = createSession(`${Date.now() + index}`, number);
+        dispatch({ type: "replace", id, session });
+      });
   };
 
   return {
@@ -481,6 +527,7 @@ export function useSessions() {
     active,
     add: () => dispatch({ type: "add", session: newSession(sessions) }),
     close,
+    restartUnused,
     activate: (id: string) => dispatch({ type: "activate", id }),
     update,
     send,
