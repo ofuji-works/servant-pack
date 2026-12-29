@@ -11,6 +11,7 @@ import {
   stat,
 } from "@tauri-apps/plugin-fs";
 import type { ExtensionEntry } from "../types/extension";
+import { parseFrontmatterField } from "./frontmatter";
 
 const SKILLS_SUBPATH = ".servantpack/.claude/skills";
 const NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -70,33 +71,6 @@ function basename(p: string): string {
 function stripExt(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(0, dot) : name;
-}
-
-function parseFrontmatterField(content: string, field: string): string | null {
-  const lines = content.split(/\r?\n/);
-  if (lines[0]?.trim() !== "---") {
-    return null;
-  }
-  const prefix = `${field}:`;
-  for (let i = 1; i < lines.length; i++) {
-    if (lines[i].trim() === "---") {
-      break;
-    }
-    if (!lines[i].startsWith(prefix)) {
-      continue;
-    }
-    const value = lines[i].slice(prefix.length).trim();
-    // YAML block scalar (`>` / `|`): the value is the indented lines below.
-    if (/^[>|][+-]?$/.test(value)) {
-      const block: string[] = [];
-      for (let j = i + 1; j < lines.length && /^(\s+|$)/.test(lines[j]); j++) {
-        block.push(lines[j].trim());
-      }
-      return block.join(" ").trim() || null;
-    }
-    return value.replace(/^["']|["']$/g, "") || null;
-  }
-  return null;
 }
 
 function validateName(name: string): void {
@@ -166,7 +140,6 @@ export async function listSkills(): Promise<ExtensionEntry[]> {
     .map((e) => ({
       kind: "skill" as const,
       name: e.name,
-      enabled: true,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -270,7 +243,7 @@ export async function importSkill(
       await removeRecursive(stagingDir);
     }
 
-    return { kind: "skill", name, enabled: true };
+    return { kind: "skill", name };
   } catch (e) {
     try {
       await removeRecursive(stagingDir);

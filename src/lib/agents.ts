@@ -57,7 +57,6 @@ export async function listAgents(): Promise<ExtensionEntry[]> {
     .map((e) => ({
       kind: "agent" as const,
       name: e.name.slice(0, -3),
-      enabled: true,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -84,7 +83,7 @@ export async function importAgent(
   }
 
   await copyFile(srcPath, destPath);
-  return { kind: "agent", name, enabled: true };
+  return { kind: "agent", name };
 }
 
 export async function deleteAgent(name: string): Promise<void> {

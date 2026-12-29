@@ -211,11 +211,7 @@ export function AppShell() {
         {view === "settings" && (
           <PreferencesView onWorkDirectoryChange={sessions.restartUnused} />
         )}
-        {view === "extensions" && (
-          <section className="app-panel" aria-label="スキル">
-            <SettingsPane />
-          </section>
-        )}
+        {view === "extensions" && <SettingsPane />}
       </main>
       {/* Always mounted: claude starts with its session and runs while hidden. */}
       {sessions.sessions.map((session) =>

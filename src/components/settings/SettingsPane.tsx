@@ -1,7 +1,13 @@
-import { useEffect, useState } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@sun-asterisk/nova";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Button,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@sun-asterisk/nova";
 import type {
-  ExtensionEntry,
+  ExtensionDocument,
   ExtensionKind,
   ResolveMode,
 } from "../../types/extension";
@@ -21,265 +27,229 @@ import {
   listSkills,
   readSkill,
 } from "../../lib/skills";
-import { ExtensionList } from "./ExtensionList";
-import { ImportButton } from "./ImportButton";
-import { ImportModal } from "./ImportModal";
 import { ConflictDialog } from "./ConflictDialog";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
-import { DetailDialog } from "./DetailDialog";
+import { ExtensionDetail } from "./ExtensionDetail";
+import { ExtensionList } from "./ExtensionList";
+import { ImportModal } from "./ImportModal";
+import plusIcon from "../../assets/skillroom/wf-plus.svg";
+
+const KINDS: ExtensionKind[] = ["skill", "agent"];
+
+const LABELS: Record<ExtensionKind, string> = {
+  skill: "スキル",
+  agent: "エージェント",
+};
+
+type Documents = {
+  status: "loading" | "error" | "ready";
+  documents: ExtensionDocument[];
+};
+
+const LOADING: Documents = { status: "loading", documents: [] };
 
 type Conflict = {
-  kind: ExtensionKind;
   existingName: string;
-};
-
-type PendingDelete = {
-  kind: ExtensionKind;
-  name: string;
-};
-
-type PendingImport = {
-  kind: ExtensionKind;
   srcPath: string;
 };
 
-type Selected = {
-  kind: ExtensionKind;
-  name: string;
-  content: string;
-};
+async function loadDocuments(
+  kind: ExtensionKind,
+): Promise<ExtensionDocument[]> {
+  const [entries, read] =
+    kind === "skill"
+      ? [await listSkills(), readSkill]
+      : [await listAgents(), readAgent];
+  return Promise.all(
+    entries.map(async ({ name }) => ({
+      name,
+      // An unreadable file should still be listed, and can be deleted.
+      content: await read(name).catch((e) => {
+        console.error(`failed to read ${kind} ${name}`, e);
+        return null;
+      }),
+    })),
+  );
+}
 
+/** The skills and agents of the app: a list, and what the chosen one says. */
 export function SettingsPane() {
   const { showToast } = useToast();
-  const [activeTab, setActiveTab] = useState<ExtensionKind>("skill");
-  const [skills, setSkills] = useState<ExtensionEntry[]>([]);
-  const [agents, setAgents] = useState<ExtensionEntry[]>([]);
+  const [kind, setKind] = useState<ExtensionKind>("skill");
+  const [loaded, setLoaded] = useState<Record<ExtensionKind, Documents>>({
+    skill: LOADING,
+    agent: LOADING,
+  });
+  const [selectedName, setSelectedName] = useState<
+    Record<ExtensionKind, string | null>
+  >({ skill: null, agent: null });
   const [conflict, setConflict] = useState<Conflict | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
-  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
-  const [selected, setSelected] = useState<Selected | null>(null);
-  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+
+  const load = useCallback(async (kind: ExtensionKind) => {
+    let next: Documents;
+    try {
+      next = { status: "ready", documents: await loadDocuments(kind) };
+    } catch (e) {
+      console.error(`failed to list ${kind}s`, e);
+      next = { status: "error", documents: [] };
+    }
+    setLoaded((prev) => ({ ...prev, [kind]: next }));
+  }, []);
 
   useEffect(() => {
-    (async () => {
-      try {
-        const [loadedAgents, loadedSkills] = await Promise.all([
-          listAgents(),
-          listSkills(),
-        ]);
-        setAgents(loadedAgents);
-        setSkills(loadedSkills);
-      } catch (e) {
-        showToast("error", `Failed to load extensions: ${String(e)}`);
-      }
-    })();
-  }, [showToast]);
+    const loadAll = () => KINDS.forEach((kind) => void load(kind));
+    loadAll();
+    // The files may have been changed outside the app in the meantime.
+    window.addEventListener("focus", loadAll);
+    return () => window.removeEventListener("focus", loadAll);
+  }, [load]);
 
-  const entriesFor = (kind: ExtensionKind) =>
-    kind === "skill" ? skills : agents;
+  const { status, documents } = loaded[kind];
+  const selected =
+    documents.find((d) => d.name === selectedName[kind]) ?? documents[0];
+  const label = LABELS[kind];
 
-  const setEntriesFor = (kind: ExtensionKind, next: ExtensionEntry[]) => {
-    if (kind === "skill") {
-      setSkills(next);
-    } else {
-      setAgents(next);
-    }
-  };
+  const select = (name: string) =>
+    setSelectedName((prev) => ({ ...prev, [kind]: name }));
 
-  const handleToggle = (kind: ExtensionKind) => (name: string) => {
-    setEntriesFor(
-      kind,
-      entriesFor(kind).map((entry) =>
-        entry.name === name ? { ...entry, enabled: !entry.enabled } : entry,
-      ),
-    );
-  };
-
-  const handleDelete = (kind: ExtensionKind) => (name: string) => {
-    setPendingDelete({ kind, name });
-  };
-
-  const handleDeleteConfirm = async () => {
-    if (pendingDelete === null) {
-      return;
-    }
-    const { kind, name } = pendingDelete;
+  const confirmDelete = async () => {
+    if (deleting === null) return;
+    setDeleting(null);
     try {
-      if (kind === "agent") {
-        await deleteAgent(name);
-      } else {
-        await deleteSkill(name);
-      }
-      setEntriesFor(
-        kind,
-        entriesFor(kind).filter((entry) => entry.name !== name),
-      );
-      showToast("success", `Deleted ${kind} "${name}"`);
+      await (kind === "agent" ? deleteAgent(deleting) : deleteSkill(deleting));
+      showToast("success", `「${deleting}」を削除しました`);
     } catch (e) {
-      showToast("error", `Failed to delete ${kind} "${name}": ${String(e)}`);
-    } finally {
-      setPendingDelete(null);
+      showToast("error", `「${deleting}」を削除できませんでした: ${String(e)}`);
     }
+    await load(kind);
   };
 
-  const handleImport = (kind: ExtensionKind) => async (srcPath: string) => {
+  const importFrom = async (
+    srcPath: string,
+    mode: Parameters<typeof importSkill>[1],
+  ) => {
     try {
-      const entry =
-        kind === "agent"
-          ? await importAgent(srcPath, { mode: "fail" })
-          : await importSkill(srcPath, { mode: "fail" });
-      setEntriesFor(
-        kind,
-        [...entriesFor(kind), entry].sort((a, b) =>
-          a.name.localeCompare(b.name),
-        ),
-      );
-      showToast("success", `Imported ${kind} "${entry.name}"`);
+      const { name } = await (kind === "agent"
+        ? importAgent(srcPath, mode)
+        : importSkill(srcPath, mode));
+      setConflict(null);
+      await load(kind);
+      select(name);
+      showToast("success", `「${name}」を取り込みました`);
     } catch (e) {
       if (e instanceof AgentExistsError || e instanceof SkillExistsError) {
         const existingName =
           e instanceof AgentExistsError ? e.name : e.skillName;
-        setPendingImport({ kind, srcPath });
-        setConflict({ kind, existingName });
+        setConflict({ existingName, srcPath });
         return;
       }
-      if (e instanceof SkillMdMissingError) {
-        showToast("error", `Import failed: SKILL.md not found`);
-        return;
-      }
-      showToast("error", `Import failed: ${String(e)}`);
-    }
-  };
-
-  const handleResolve = async (mode: ResolveMode, newName?: string) => {
-    if (conflict === null || pendingImport === null) {
-      return;
-    }
-    const { kind, existingName } = conflict;
-    const { srcPath } = pendingImport;
-    const current = entriesFor(kind);
-
-    if (mode === "skip") {
-      setConflict(null);
-      setPendingImport(null);
-      showToast("info", `Skipped ${kind} "${existingName}"`);
-      return;
-    }
-
-    try {
-      const entry =
-        mode === "overwrite"
-          ? kind === "agent"
-            ? await importAgent(srcPath, { mode: "overwrite" })
-            : await importSkill(srcPath, { mode: "overwrite" })
-          : kind === "agent"
-            ? await importAgent(srcPath, {
-                mode: "rename",
-                newName: newName ?? "",
-              })
-            : await importSkill(srcPath, {
-                mode: "rename",
-                newName: newName ?? "",
-              });
-
-      if (mode === "overwrite") {
-        setEntriesFor(
-          kind,
-          current.map((e) => (e.name === entry.name ? entry : e)),
-        );
-        setConflict(null);
-        setPendingImport(null);
-        showToast("success", `Overwrote ${kind} "${entry.name}"`);
-        return;
-      }
-
-      setEntriesFor(
-        kind,
-        [...current, entry].sort((a, b) => a.name.localeCompare(b.name)),
+      showToast(
+        "error",
+        e instanceof SkillMdMissingError
+          ? "取り込めませんでした: SKILL.md が見つかりません"
+          : `取り込めませんでした: ${String(e)}`,
       );
-      setConflict(null);
-      setPendingImport(null);
-      showToast("success", `Imported ${kind} "${entry.name}"`);
-    } catch (e) {
-      if (e instanceof AgentExistsError || e instanceof SkillExistsError) {
-        const existingName =
-          e instanceof AgentExistsError ? e.name : e.skillName;
-        setConflict({ kind, existingName });
-        return;
-      }
-      showToast("error", `Failed: ${String(e)}`);
     }
   };
 
-  const handleSelect = (kind: ExtensionKind) => async (name: string) => {
-    try {
-      const content =
-        kind === "agent" ? await readAgent(name) : await readSkill(name);
-      setSelected({ kind, name, content });
-    } catch (e) {
-      showToast("error", `Failed to read ${kind} "${name}": ${String(e)}`);
-    }
+  const resolveConflict = async (mode: ResolveMode, newName = "") => {
+    if (conflict === null) return;
+    if (mode === "skip") setConflict(null);
+    else if (mode === "rename") {
+      await importFrom(conflict.srcPath, { mode, newName });
+    } else await importFrom(conflict.srcPath, { mode });
   };
 
   return (
-    <div className="settings-pane">
+    <div className="ext-view">
+      <header className="wf-intro">
+        <div>
+          <p className="wf-eyebrow">SKILL LIBRARY</p>
+          <h2 className="wf-title">スキル</h2>
+        </div>
+        <Button
+          variant="plain"
+          className="wf-button-primary"
+          onClick={() => setImportOpen(true)}
+        >
+          <img src={plusIcon} alt="" />
+          {label}を取り込む
+        </Button>
+      </header>
+
       <Tabs
-        className="settings-tabs"
-        value={activeTab}
-        onValueChange={(value) => setActiveTab(value as ExtensionKind)}
+        className="ext-columns"
+        value={kind}
+        onValueChange={(value) => setKind(value as ExtensionKind)}
       >
-        <TabsList className="settings-tab-list">
-          <TabsTrigger value="skill">Skills</TabsTrigger>
-          <TabsTrigger value="agent">Agents</TabsTrigger>
-        </TabsList>
-        <TabsContent value={activeTab} className="settings-body">
-          <ImportButton
-            kind={activeTab}
-            onClick={() => setImportModalOpen(true)}
+        <div className="wf-panel ext-side">
+          <TabsList className="ext-tabs" aria-label="種類">
+            {KINDS.map((k) => (
+              <TabsTrigger key={k} value={k}>
+                {LABELS[k]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value={kind} className="ext-list-area">
+            {documents.length === 0 ? (
+              <p className="wf-message" role="status">
+                {status === "loading"
+                  ? "読み込み中…"
+                  : status === "error"
+                    ? `${label}を読み込めませんでした`
+                    : `${label}はまだありません`}
+              </p>
+            ) : (
+              <ExtensionList
+                documents={documents}
+                selected={selected.name}
+                onSelect={select}
+              />
+            )}
+          </TabsContent>
+        </div>
+
+        {selected ? (
+          <ExtensionDetail
+            // Starts every document at its top.
+            key={`${kind}/${selected.name}`}
+            document={selected}
+            onDelete={() => setDeleting(selected.name)}
           />
-          <ExtensionList
-            entries={entriesFor(activeTab)}
-            emptyMessage={`No ${activeTab}s imported yet`}
-            onToggle={handleToggle(activeTab)}
-            onDelete={handleDelete(activeTab)}
-            onSelect={handleSelect(activeTab)}
-          />
-        </TabsContent>
+        ) : (
+          <section className="wf-panel ext-detail ext-detail-empty">
+            {status === "ready" && (
+              <p className="wf-message">
+                {label}を取り込むと、ここに内容が表示されます。
+              </p>
+            )}
+          </section>
+        )}
       </Tabs>
 
       {conflict !== null && (
         <ConflictDialog
           name={conflict.existingName}
-          onResolve={handleResolve}
-          onCancel={() => {
-            setConflict(null);
-            setPendingImport(null);
-          }}
+          onResolve={resolveConflict}
+          onCancel={() => setConflict(null)}
         />
       )}
 
-      {pendingDelete !== null && (
+      {deleting !== null && (
         <DeleteConfirmDialog
-          name={pendingDelete.name}
-          onConfirm={handleDeleteConfirm}
-          onCancel={() => setPendingDelete(null)}
+          name={deleting}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleting(null)}
         />
       )}
 
-      {selected !== null && (
-        <DetailDialog
-          kind={selected.kind}
-          name={selected.name}
-          content={selected.content}
-          onClose={() => setSelected(null)}
-        />
-      )}
-
-      {importModalOpen && (
+      {importOpen && (
         <ImportModal
-          kind={activeTab}
-          onImport={handleImport(activeTab)}
-          onClose={() => setImportModalOpen(false)}
+          kind={kind}
+          onImport={(srcPath) => importFrom(srcPath, { mode: "fail" })}
+          onClose={() => setImportOpen(false)}
         />
       )}
     </div>

@@ -20,17 +20,17 @@ export function DeleteConfirmDialog({ name, onConfirm, onCancel }: Props) {
     <Modal open onOpenChange={(open) => !open && onCancel()}>
       <ModalContent size="small">
         <ModalHeader showCloseButton={false}>
-          <ModalTitle>Delete "{name}"?</ModalTitle>
+          <ModalTitle>「{name}」を削除しますか？</ModalTitle>
         </ModalHeader>
         <ModalBody>
-          <ModalDescription>This action cannot be undone.</ModalDescription>
+          <ModalDescription>この操作は元に戻せません。</ModalDescription>
         </ModalBody>
         <ModalFooter>
           <Button variant="secondary" onClick={onCancel}>
-            Cancel
+            キャンセル
           </Button>
           <Button variant="danger" onClick={onConfirm}>
-            Delete
+            削除
           </Button>
         </ModalFooter>
       </ModalContent>

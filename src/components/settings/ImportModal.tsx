@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
-  Badge,
   Button,
   IconCross,
   IconFile,
@@ -121,21 +120,21 @@ export function ImportModal({ kind, onImport, onClose }: Props) {
 
   const dropHint =
     kind === "agent"
-      ? "Drop a .md file here"
-      : "Drop a .zip / .skill file or a folder here";
+      ? ".md ファイルをここにドロップ"
+      : ".zip / .skill ファイルかフォルダをここにドロップ";
 
   const browseButtons =
     kind === "agent" ? (
       <Button variant="secondary" onClick={browseAgent} disabled={busy}>
-        Browse...
+        ファイルを選択
       </Button>
     ) : (
       <div className="import-browse-group">
         <Button variant="secondary" onClick={browseSkillZip} disabled={busy}>
-          Browse zip...
+          ファイルを選択
         </Button>
         <Button variant="secondary" onClick={browseSkillFolder} disabled={busy}>
-          Browse folder...
+          フォルダを選択
         </Button>
       </div>
     );
@@ -148,13 +147,10 @@ export function ImportModal({ kind, onImport, onClose }: Props) {
       }}
     >
       <ModalContent aria-describedby={undefined}>
-        <ModalHeader closeLabel="Close">
-          <div className="modal-title-group">
-            <Badge variant="label" className={`kind-badge kind-badge-${kind}`}>
-              {kind}
-            </Badge>
-            <ModalTitle>Import {kind}</ModalTitle>
-          </div>
+        <ModalHeader closeLabel="閉じる">
+          <ModalTitle>
+            {kind === "agent" ? "エージェント" : "スキル"}を取り込む
+          </ModalTitle>
         </ModalHeader>
         <ModalBody>
           <div
@@ -167,7 +163,7 @@ export function ImportModal({ kind, onImport, onClose }: Props) {
             {stagedPath === null ? (
               <>
                 <p>{dropHint}</p>
-                <p className="import-dropzone-note">or</p>
+                <p className="import-dropzone-note">または</p>
               </>
             ) : (
               <>
@@ -181,13 +177,13 @@ export function ImportModal({ kind, onImport, onClose }: Props) {
                     variant="plain"
                     onClick={handleClear}
                     disabled={busy}
-                    aria-label="Clear selection"
+                    aria-label="選択を取り消す"
                   >
                     <IconCross />
                   </Button>
                 </div>
                 <p className="import-dropzone-note">
-                  Drop another file or browse to replace
+                  別のものをドロップするか選ぶと、差し替わります
                 </p>
               </>
             )}
@@ -196,13 +192,13 @@ export function ImportModal({ kind, onImport, onClose }: Props) {
         </ModalBody>
         <ModalFooter>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            キャンセル
           </Button>
           <Button
             onClick={handleConfirm}
             disabled={busy || stagedPath === null}
           >
-            {busy ? "Importing..." : "Import"}
+            {busy ? "取り込み中…" : "取り込む"}
           </Button>
         </ModalFooter>
       </ModalContent>

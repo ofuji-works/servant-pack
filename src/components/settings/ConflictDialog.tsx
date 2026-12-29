@@ -34,13 +34,13 @@ export function ConflictDialog({ name, onResolve, onCancel }: Props) {
     <Modal open onOpenChange={(open) => !open && onCancel()}>
       <ModalContent size="small">
         <ModalHeader showCloseButton={false}>
-          <ModalTitle>"{name}" already exists</ModalTitle>
+          <ModalTitle>「{name}」はすでにあります</ModalTitle>
         </ModalHeader>
         <ModalBody>
-          <ModalDescription>How do you want to resolve this?</ModalDescription>
+          <ModalDescription>どのように取り込みますか？</ModalDescription>
           {renaming && (
             <TextField
-              label="New name"
+              label="新しい名前"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               autoFocus
@@ -51,13 +51,13 @@ export function ConflictDialog({ name, onResolve, onCancel }: Props) {
           {renaming ? (
             <>
               <Button variant="secondary" onClick={() => setRenaming(false)}>
-                Back
+                戻る
               </Button>
               <Button
                 onClick={handleRenameConfirm}
                 disabled={newName.trim() === ""}
               >
-                Confirm
+                取り込む
               </Button>
             </>
           ) : (
@@ -66,13 +66,13 @@ export function ConflictDialog({ name, onResolve, onCancel }: Props) {
                 variant="secondary"
                 onClick={() => onResolve("overwrite")}
               >
-                Overwrite
+                上書き
               </Button>
               <Button variant="secondary" onClick={() => onResolve("skip")}>
-                Skip
+                取り込まない
               </Button>
               <Button variant="secondary" onClick={() => setRenaming(true)}>
-                Rename
+                名前を変える
               </Button>
             </>
           )}

@@ -141,19 +141,6 @@ body {
   overflow: hidden;
 }
 
-.app-panel {
-  position: absolute;
-  inset: 20px 27px;
-  overflow: hidden;
-  border: 1px solid #524664;
-  border-radius: 16px;
-  background-color: var(--color-sds-background-container--ref);
-}
-
-.app-panel[hidden] {
-  display: none;
-}
-
 .status-bar {
   display: flex;
   flex-shrink: 0;
@@ -1094,15 +1081,13 @@ body {
   min-height: 0;
 }
 
-.editor-tabs,
-.settings-tab-list {
+.editor-tabs {
   flex-shrink: 0;
   margin-bottom: 0;
   overflow: hidden;
 }
 
-.editor-tabs [role="tab"][data-state="active"],
-.settings-tab-list [role="tab"][data-state="active"] {
+.editor-tabs [role="tab"][data-state="active"] {
   border-color: var(--color-sds-surface-primary--ref);
 }
 
@@ -1233,89 +1218,121 @@ body {
 
 /* ---------- Skill / agent management ---------- */
 
-.settings-pane,
-.settings-tabs {
-  height: 100%;
+.ext-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 21px 27px 20px;
+  color: #f3effb;
 }
 
-.settings-body {
+.ext-view .wf-title {
+  margin-bottom: 0;
+}
+
+.ext-columns {
   display: flex;
   flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1rem;
+  flex-direction: row;
+  gap: 14px;
   min-height: 0;
-  overflow: auto;
 }
 
-.extension-empty {
-  color: var(--color-sds-text-secondary--ref);
-  font-size: 0.875rem;
+.ext-side {
+  flex-shrink: 0;
+  width: 300px;
+  min-height: 0;
 }
 
-.extension-list {
+.ext-tabs {
+  flex-shrink: 0;
+  margin-bottom: 0;
+  overflow: hidden;
+}
+
+.ext-tabs [role="tab"][data-state="active"] {
+  border-color: var(--color-sds-surface-primary--ref);
+}
+
+.ext-list-area {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+
+.ext-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 100%;
 }
 
-.extension-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.25rem 0.75rem;
-  border: 1px solid var(--app-row-border);
-  border-radius: 10px;
-  background-color: var(--app-row);
+.ext-list .skill-row[aria-current] {
+  border-color: #8b74bd;
+  background-color: #362b4d;
 }
 
-.extension-name {
+.wf-panel.ext-detail {
   flex: 1;
-  justify-content: flex-start;
+  gap: 0;
   min-width: 0;
-}
-
-.extension-name > span {
-  line-height: 1.5;
+  min-height: 0;
+  padding: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.extension-toggle {
-  display: flex;
+.ext-detail-empty {
   align-items: center;
-  gap: 0.35rem;
-  color: var(--color-sds-text-secondary--ref);
-  font-size: 0.75rem;
+  justify-content: center;
 }
 
-.modal-title-group {
+.ext-detail-header {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-  gap: 0.5rem;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #393149;
+}
+
+.ext-detail-header h3 {
   min-width: 0;
-}
-
-.kind-badge-skill {
-  background-color: #2c263e;
-  color: #dad0ef;
-}
-
-.kind-badge-agent {
-  background-color: #3b302c;
-  color: #f0d1a0;
-}
-
-.detail-content {
-  padding: 1rem;
-  border-radius: 8px;
-  background-color: var(--app-bar);
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 26px;
+}
+
+.ext-detail-header button {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.ext-detail-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px;
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.ext-description {
+  margin-bottom: 18px;
+  padding: 10px 13px;
+  border-radius: 8px;
+  background-color: #28233b;
+  color: #cdc4e4;
+  font-size: 12px;
+  line-height: 19px;
+}
+
+.ext-detail-body .markdown > :first-child {
+  margin-top: 0;
 }
 
 .import-dropzone {
