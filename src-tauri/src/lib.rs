@@ -7,6 +7,7 @@ use crate::handler::command::core::claude_events::claude_answer;
 use crate::handler::command::core::files::{
     file_create, file_list, file_open, file_read, file_remove, file_rename, file_write,
 };
+use crate::handler::command::core::mcp::{mcp_create, mcp_delete, mcp_list, mcp_update};
 use crate::handler::command::core::outputs::read_html_outputs;
 use crate::handler::command::core::pty::{pty_close, pty_open, pty_resize, pty_write, PtyState};
 use crate::handler::command::core::work_directory::{
@@ -45,6 +46,10 @@ pub fn run() {
             workflow_create,
             workflow_update,
             workflow_delete,
+            mcp_list,
+            mcp_create,
+            mcp_update,
+            mcp_delete,
             app_directory_get,
             work_directory_get,
             work_directory_set

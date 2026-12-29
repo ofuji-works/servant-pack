@@ -3,14 +3,15 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@sun-asterisk/nova";
 import { useToast } from "../../context/ToastContext";
 import { useWorkDirectory } from "../../lib/workDirectory";
+import { McpSection } from "./McpSection";
 
 type Props = {
-  // Called once new sessions work somewhere else.
-  onWorkDirectoryChange: () => void;
+  // Called once new sessions would start differently.
+  onSessionSettingsChange: () => void;
 };
 
 /** The settings of the app. */
-export function PreferencesView({ onWorkDirectoryChange }: Props) {
+export function PreferencesView({ onSessionSettingsChange }: Props) {
   const { showToast } = useToast();
   const { directory, choose } = useWorkDirectory();
   const [busy, setBusy] = useState(false);
@@ -22,7 +23,7 @@ export function PreferencesView({ onWorkDirectoryChange }: Props) {
       // Undefined when the user picked nothing new.
       if (path === undefined) return;
       await choose(path);
-      onWorkDirectoryChange();
+      onSessionSettingsChange();
       showToast("success", "作業ディレクトリを変更しました");
     } catch (e) {
       console.error("failed to change the work directory", e);
@@ -95,6 +96,8 @@ export function PreferencesView({ onWorkDirectoryChange }: Props) {
           <li>スキルと成果物の保存先は変わりません。</li>
         </ul>
       </section>
+
+      <McpSection onChange={onSessionSettingsChange} />
     </div>
   );
 }

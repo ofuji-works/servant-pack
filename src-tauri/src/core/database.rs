@@ -26,11 +26,22 @@ const MIGRATIONS: &[&str] = &[
         key   TEXT NOT NULL PRIMARY KEY,
         value TEXT NOT NULL
     )",
+    // `config` holds SQLite's binary JSON; see `mcp::McpConfig`.
+    "CREATE TABLE mcp_servers (
+        id      TEXT    NOT NULL PRIMARY KEY,
+        name    TEXT    NOT NULL UNIQUE,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        config  JSONB   NOT NULL
+            CHECK (json_valid(config, 8) AND json_type(config) = 'object')
+    )",
 ];
 
 /// Opens the database, creating or updating it as needed.
 pub fn open(path: &Path) -> anyhow::Result<Connection> {
     let mut connection = Connection::open(path)?;
+    // The settings of the MCP servers may hold access tokens.
+    #[cfg(unix)]
+    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
     migrate(&mut connection)?;
     Ok(connection)
 }

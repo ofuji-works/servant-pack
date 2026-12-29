@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::core::app_dir;
 use crate::core::database::DatabaseState;
+use crate::core::mcp;
 use crate::core::pty::{Pty, PtySession};
 use crate::core::work_directory;
 
@@ -50,12 +52,18 @@ pub fn pty_open(
         return Err(format!("cannot open more than {MAX_SESSIONS} sessions"));
     }
 
-    let work_dir = {
+    let app_dir = app_dir::path(&app).map_err(|e| e.to_string())?;
+    let (work_dir, mcp_config) = {
         let connection = database.0.lock().map_err(|e| e.to_string())?;
-        work_directory::chosen(&connection).map_err(|e| e.to_string())?
+        let work_dir = work_directory::chosen(&connection).map_err(|e| e.to_string())?;
+        // Claude Code is useful without the servers, too.
+        let mcp_config = mcp::write_file(&connection, &app_dir)
+            .inspect_err(|e| eprintln!("MCP servers disabled: {e}"))
+            .ok();
+        (work_dir, mcp_config)
     };
-    let session =
-        Pty::open(app, &session_id, work_dir.clone(), cols, rows).map_err(|e| e.to_string())?;
+    let session = Pty::open(app, &session_id, work_dir.clone(), mcp_config, cols, rows)
+        .map_err(|e| e.to_string())?;
     sessions.insert(session_id, session);
 
     Ok(work_dir)

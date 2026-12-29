@@ -2086,6 +2086,76 @@ body {
   list-style: disc;
 }
 
+.mcp-empty {
+  padding: 15px;
+  border: 1px solid #35334b;
+  border-radius: 9px;
+  background-color: #171622;
+  color: #b3aec7;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.mcp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mcp-server {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 11px 4px 4px;
+  border: 1px solid #35334b;
+  border-radius: 9px;
+  background-color: #171622;
+}
+
+.mcp-server > button {
+  flex-shrink: 0;
+}
+
+.mcp-server-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.mcp-server-text p {
+  overflow: hidden;
+  color: #b3aec7;
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcp-server-text p:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #f3effb;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 19px;
+}
+
+.mcp-types {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mcp-types label {
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.mcp-pairs {
+  min-height: 76px;
+}
+
 /* ---------- Workflow builder ---------- */
 
 .wf-builder {

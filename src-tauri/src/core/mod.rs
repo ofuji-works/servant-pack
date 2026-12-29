@@ -4,6 +4,7 @@ pub mod daily;
 pub mod database;
 pub mod files;
 pub mod hook;
+pub mod mcp;
 pub mod outputs;
 pub mod pty;
 pub mod session_dir;

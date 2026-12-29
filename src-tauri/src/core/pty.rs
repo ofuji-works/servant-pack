@@ -56,6 +56,7 @@ impl Pty<'_> {
         app: tauri::AppHandle,
         session_id: &str,
         work_dir: Option<PathBuf>,
+        mcp_config: Option<PathBuf>,
         cols: u16,
         rows: u16,
     ) -> anyhow::Result<PtySession> {
@@ -84,6 +85,7 @@ impl Pty<'_> {
             "while true; do printf '\\033c'; \
              claude --append-system-prompt \"$SERVANT_PACK_INSTRUCTIONS\" \
              ${SERVANT_PACK_ADD_DIR:+--add-dir \"$SERVANT_PACK_ADD_DIR\"} \
+             ${SERVANT_PACK_MCP_CONFIG:+--mcp-config \"$SERVANT_PACK_MCP_CONFIG\"} \
              ${SERVANT_PACK_CLAUDE_SETTINGS:+--settings \"$SERVANT_PACK_CLAUDE_SETTINGS\"}; \
              sleep 1; done",
         );
@@ -108,6 +110,9 @@ impl Pty<'_> {
                 dir.display()
             ),
         );
+        if let Some(mcp_config) = mcp_config {
+            cmd.env("SERVANT_PACK_MCP_CONFIG", mcp_config);
+        }
         // Without the events the terminal still works, so do not fail here.
         match crate::core::claude_events::settings_for(&app, session_id, &dir) {
             Ok(settings) => cmd.env("SERVANT_PACK_CLAUDE_SETTINGS", settings),

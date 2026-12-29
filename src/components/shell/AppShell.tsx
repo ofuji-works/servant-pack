@@ -234,7 +234,7 @@ export function AppShell() {
           />
         )}
         {view === "settings" && (
-          <PreferencesView onWorkDirectoryChange={sessions.restartUnused} />
+          <PreferencesView onSessionSettingsChange={sessions.restartUnused} />
         )}
         {view === "files" && (
           <FilesView
