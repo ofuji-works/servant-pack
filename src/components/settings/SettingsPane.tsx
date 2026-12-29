@@ -4,7 +4,6 @@ import { openPath } from "@tauri-apps/plugin-opener";
 import type {
   ExtensionDocument,
   ExtensionKind,
-  ResolveMode,
 } from "../../types/extension";
 import { useToast } from "../../context/ToastContext";
 import {
@@ -26,6 +25,8 @@ import {
 } from "../../lib/skills";
 import {
   SKILL_MD,
+  isWithin,
+  movedPath,
   readSkillFile,
   useSkillFile,
   writeSkillFile,
@@ -47,6 +48,7 @@ import { ExtensionDetail } from "./ExtensionDetail";
 import { ExtensionList } from "./ExtensionList";
 import { FileTree } from "./FileTree";
 import { ImportModal } from "./ImportModal";
+import { NewSkillDialog } from "./NewSkillDialog";
 import agentsOff from "../../assets/skillroom/agent-toggle.svg";
 import agentsOn from "../../assets/skillroom/agent-toggle-on.svg";
 import skillsOff from "../../assets/skillroom/skills-toggle.svg";
@@ -120,6 +122,7 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [newSkillOpen, setNewSkillOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   // What to ask about the draft on screen.
   const [question, setQuestion] = useState<"discard" | "overwrite" | null>(
@@ -269,12 +272,23 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
     }
   };
 
-  const resolveConflict = async (mode: ResolveMode, newName = "") => {
-    if (conflict === null) return;
-    if (mode === "skip") setConflict(null);
-    else if (mode === "rename") {
-      await importFrom(conflict.srcPath, { mode, newName });
-    } else await importFrom(conflict.srcPath, { mode });
+  const openNewSkill = async (name: string) => {
+    setNewSkillOpen(false);
+    await load("skill");
+    select(name);
+    try {
+      // There is hardly anything in it: start writing.
+      const { content } = await readSkillFile(name, SKILL_MD);
+      if (content !== null) {
+        onDraftsChange((drafts) => ({
+          ...drafts,
+          [draftKey("skill", name, SKILL_MD)]: newDraft(content),
+        }));
+      }
+    } catch (e) {
+      console.error(`failed to read the new skill ${name}`, e);
+    }
+    showToast("success", `「${name}」を作成しました`);
   };
 
   return (
@@ -309,14 +323,26 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
               />
             )}
           </TabsContent>
-          <Button
-            variant="plain"
-            className="wf-button-primary ext-import"
-            onClick={() => setImportOpen(true)}
-          >
-            <img src={plusIcon} alt="" />
-            {label}を取り込む
-          </Button>
+          <div className="ext-add">
+            <Button
+              variant="plain"
+              className={kind === "skill" ? "wf-button" : "wf-button-primary"}
+              onClick={() => setImportOpen(true)}
+            >
+              {kind === "agent" && <img src={plusIcon} alt="" />}
+              {label}を取り込む
+            </Button>
+            {kind === "skill" && (
+              <Button
+                variant="plain"
+                className="wf-button-primary"
+                onClick={() => setNewSkillOpen(true)}
+              >
+                <img src={plusIcon} alt="" />
+                スキルを作成
+              </Button>
+            )}
+          </div>
         </div>
 
         {selected ? (
@@ -341,6 +367,49 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
                   onOpen={(path) =>
                     setOpenFiles((prev) => ({ ...prev, [skill]: path }))
                   }
+                  onCreated={(path, isDirectory) => {
+                    setRevision((n) => n + 1);
+                    if (isDirectory) return;
+                    // An empty file has nothing to show: start writing.
+                    onDraftsChange((drafts) => ({
+                      [draftKey(kind, skill, path)]: newDraft(""),
+                      ...drafts,
+                    }));
+                    setOpenFiles((prev) => ({ ...prev, [skill]: path }));
+                  }}
+                  onRenamed={(from, to) => {
+                    setRevision((n) => n + 1);
+                    // Unsaved text moves along with its file.
+                    const [old, next] = [from, to].map((path) =>
+                      draftKey(kind, skill, path),
+                    );
+                    onDraftsChange((drafts) =>
+                      Object.fromEntries(
+                        Object.entries(drafts).map(([key, draft]) => [
+                          movedPath(key, old, next),
+                          draft,
+                        ]),
+                      ),
+                    );
+                    setOpenFiles((prev) => ({
+                      ...prev,
+                      [skill]: movedPath(path, from, to),
+                    }));
+                  }}
+                  onDeleted={(deleted) => {
+                    setRevision((n) => n + 1);
+                    const old = draftKey(kind, skill, deleted);
+                    onDraftsChange((drafts) =>
+                      Object.fromEntries(
+                        Object.entries(drafts).filter(
+                          ([key]) => !isWithin(key, old),
+                        ),
+                      ),
+                    );
+                    if (isWithin(path, deleted)) {
+                      setOpenFiles(({ [skill]: _, ...rest }) => rest);
+                    }
+                  }}
                 />
               )
             }
@@ -372,8 +441,14 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
 
       {conflict !== null && (
         <ConflictDialog
+          kind={kind}
           name={conflict.existingName}
-          onResolve={resolveConflict}
+          onOverwrite={() =>
+            importFrom(conflict.srcPath, { mode: "overwrite" })
+          }
+          onRename={(newName) =>
+            importFrom(conflict.srcPath, { mode: "rename", newName })
+          }
           onCancel={() => setConflict(null)}
         />
       )}
@@ -411,6 +486,13 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
             void save(true);
           }}
           onCancel={() => setQuestion(null)}
+        />
+      )}
+
+      {newSkillOpen && (
+        <NewSkillDialog
+          onCreated={openNewSkill}
+          onCancel={() => setNewSkillOpen(false)}
         />
       )}
 

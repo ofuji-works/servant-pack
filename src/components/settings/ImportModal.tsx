@@ -1,18 +1,9 @@
 import { useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import {
-  Button,
-  IconCross,
-  IconFile,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalTitle,
-} from "@sun-asterisk/nova";
+import { Button, IconCross, IconFile } from "@sun-asterisk/nova";
 import type { ExtensionKind } from "../../types/extension";
+import { FormDialog } from "../FormDialog";
 
 type Props = {
   kind: ExtensionKind;
@@ -125,83 +116,98 @@ export function ImportModal({ kind, onImport, onClose }: Props) {
 
   const browseButtons =
     kind === "agent" ? (
-      <Button variant="secondary" onClick={browseAgent} disabled={busy}>
+      <Button
+        type="button"
+        variant="plain"
+        className="wf-button"
+        disabled={busy}
+        onClick={browseAgent}
+      >
         ファイルを選択
       </Button>
     ) : (
       <div className="import-browse-group">
-        <Button variant="secondary" onClick={browseSkillZip} disabled={busy}>
+        <Button
+          type="button"
+          variant="plain"
+          className="wf-button"
+          disabled={busy}
+          onClick={browseSkillZip}
+        >
           ファイルを選択
         </Button>
-        <Button variant="secondary" onClick={browseSkillFolder} disabled={busy}>
+        <Button
+          type="button"
+          variant="plain"
+          className="wf-button"
+          disabled={busy}
+          onClick={browseSkillFolder}
+        >
           フォルダを選択
         </Button>
       </div>
     );
 
+  const label = kind === "agent" ? "エージェント" : "スキル";
+
   return (
-    <Modal
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
+    <FormDialog
+      eyebrow={kind === "agent" ? "AGENT IMPORT" : "SKILL IMPORT"}
+      title={`${label}を取り込む`}
+      lead={
+        kind === "agent"
+          ? "エージェントの .md ファイルを選びます。"
+          : "SKILL.md が入ったフォルダか、それをまとめたファイルを選びます。"
+      }
+      summary={
+        stagedPath === null
+          ? "ファイルはコピーされ、元の場所にも残ります。"
+          : "取り込むと、一覧に追加されます。"
+      }
+      error={null}
+      action={busy ? "取り込み中…" : "取り込む"}
+      ready={stagedPath !== null}
+      busy={busy}
+      onSubmit={handleConfirm}
+      onCancel={onClose}
     >
-      <ModalContent aria-describedby={undefined}>
-        <ModalHeader closeLabel="閉じる">
-          <ModalTitle>
-            {kind === "agent" ? "エージェント" : "スキル"}を取り込む
-          </ModalTitle>
-        </ModalHeader>
-        <ModalBody>
-          <div
-            className={
-              isDragging
-                ? "import-dropzone import-dropzone-active"
-                : "import-dropzone"
-            }
-          >
-            {stagedPath === null ? (
-              <>
-                <p>{dropHint}</p>
-                <p className="import-dropzone-note">または</p>
-              </>
-            ) : (
-              <>
-                <div className="import-staged" title={stagedPath}>
-                  <IconFile aria-hidden />
-                  <span className="import-staged-name">
-                    {basename(stagedPath)}
-                  </span>
-                  <Button
-                    iconOnly
-                    variant="plain"
-                    onClick={handleClear}
-                    disabled={busy}
-                    aria-label="選択を取り消す"
-                  >
-                    <IconCross />
-                  </Button>
-                </div>
-                <p className="import-dropzone-note">
-                  別のものをドロップするか選ぶと、差し替わります
-                </p>
-              </>
-            )}
-            {browseButtons}
-          </div>
-        </ModalBody>
-        <ModalFooter>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            キャンセル
-          </Button>
-          <Button
-            onClick={handleConfirm}
-            disabled={busy || stagedPath === null}
-          >
-            {busy ? "取り込み中…" : "取り込む"}
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+      <div
+        className={
+          isDragging
+            ? "import-dropzone import-dropzone-active"
+            : "import-dropzone"
+        }
+      >
+        {stagedPath === null ? (
+          <>
+            <p>{dropHint}</p>
+            <p className="import-dropzone-note">または</p>
+          </>
+        ) : (
+          <>
+            <div className="import-staged" title={stagedPath}>
+              <IconFile aria-hidden />
+              <span className="import-staged-name">
+                {basename(stagedPath)}
+              </span>
+              <Button
+                type="button"
+                iconOnly
+                variant="plain"
+                onClick={handleClear}
+                disabled={busy}
+                aria-label="選択を取り消す"
+              >
+                <IconCross />
+              </Button>
+            </div>
+            <p className="import-dropzone-note">
+              別のものをドロップするか選ぶと、差し替わります
+            </p>
+          </>
+        )}
+        {browseButtons}
+      </div>
+    </FormDialog>
   );
 }

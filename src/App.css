@@ -1246,8 +1246,14 @@ body {
   min-height: 0;
 }
 
-.ext-import {
+.ext-add {
+  display: flex;
   flex-shrink: 0;
+  gap: 8px;
+}
+
+.ext-add > button {
+  flex: 1;
 }
 
 .ext-list-area {
@@ -1287,6 +1293,8 @@ body {
   flex-shrink: 0;
   align-items: center;
   gap: 10px;
+  /* The same with and without buttons. */
+  min-height: 61px;
   padding: 14px 18px;
   border-bottom: 1px solid #393149;
 }
@@ -1313,11 +1321,53 @@ body {
 }
 
 .file-tree {
+  display: flex;
   flex-shrink: 0;
-  width: 180px;
-  padding: 10px 8px;
-  overflow-y: auto;
+  flex-direction: column;
+  /* Wider where there is room, without squeezing the file. */
+  width: clamp(230px, 32%, 320px);
   border-right: 1px solid #393149;
+}
+
+.file-tree-bar {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 10px 8px 0;
+}
+
+.file-tree-add {
+  flex: 1;
+  height: auto;
+  min-width: 0;
+  padding: 5px 4px;
+  border: 1px solid #423858;
+  border-radius: 7px;
+  background-color: #28233b;
+  color: #dad0ef;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.file-tree-list {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+/* Where the menu opens: at the pointer. */
+.file-tree-menu-anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+}
+
+.file-tree-menu {
+  min-width: 160px;
+  border: 1px solid #524664;
+  background-color: #28233b;
 }
 
 .file-tree ul ul,
@@ -1345,7 +1395,8 @@ body {
   line-height: 18px;
 }
 
-.file-tree-item:hover {
+.file-tree-item:hover,
+.file-tree-item[data-menu-open] {
   background-color: #28233b;
 }
 
@@ -1977,6 +2028,42 @@ body {
   background-color: #191926;
   box-shadow: 0 16px 40px 0 #00000075;
   color: #f3effb;
+}
+
+/* Narrower than the builder, and as high as its fields need. */
+.form-dialog {
+  width: min(560px, calc(100vw - 40px));
+  height: auto;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+
+.form-dialog form,
+.form-dialog-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.form-dialog-textarea {
+  min-width: 0;
+  min-height: 130px;
+  padding: 9px 10px;
+  border-color: #35334b;
+  border-radius: 7px;
+  background-color: #141420;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.form-dialog .wf-builder-lead,
+.form-dialog .wf-builder-footer > p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.form-dialog .wf-builder-footer > div {
+  flex-shrink: 0;
 }
 
 /* Opens on top of the builder, which has dimmed the app already. */

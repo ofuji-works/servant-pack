@@ -9,6 +9,7 @@ import {
   remove,
   rename,
   stat,
+  writeTextFile,
 } from "@tauri-apps/plugin-fs";
 import type { ExtensionEntry } from "../types/extension";
 import { parseFrontmatterField } from "./frontmatter";
@@ -167,6 +168,48 @@ export async function listSkillSummaries(): Promise<SkillSummary[]> {
       }
     }),
   );
+}
+
+/** Why a new skill cannot have this name, null if it can. */
+export function newSkillNameProblem(name: string): string | null {
+  // What Claude Code asks for; imported skills may be named more freely.
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) {
+    return "半角の小文字・数字・ハイフンで入力してください（例: weekly-report）";
+  }
+  return name.length > 64 ? "64文字以内で入力してください" : null;
+}
+
+/** Creates a skill that consists of a SKILL.md to be filled in. */
+export async function createSkill(
+  name: string,
+  description: string,
+): Promise<void> {
+  validateName(name);
+  const dir = await join(await skillsDir(), name);
+  if (await exists(dir)) throw new SkillExistsError(name);
+  await mkdir(dir);
+  try {
+    await writeTextFile(
+      await join(dir, "SKILL.md"),
+      [
+        "---",
+        `name: ${name}`,
+        // A block needs no escaping, whatever the text contains.
+        "description: >-",
+        `  ${description.trim().replace(/\s+/g, " ")}`,
+        "---",
+        "",
+        `# ${name}`,
+        "",
+        "",
+      ].join("\n"),
+      { createNew: true },
+    );
+  } catch (e) {
+    // It was just created, so there is nothing else in it.
+    await remove(dir, { recursive: true }).catch(() => {});
+    throw e;
+  }
 }
 
 export async function deleteSkill(name: string): Promise<void> {

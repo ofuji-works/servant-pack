@@ -1,83 +1,86 @@
-import { useState } from "react";
-import {
-  Button,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalDescription,
-  ModalFooter,
-  ModalHeader,
-  ModalTitle,
-  TextField,
-} from "@sun-asterisk/nova";
-import type { ResolveMode } from "../../types/extension";
+import { useId, useState } from "react";
+import { Button, Input } from "@sun-asterisk/nova";
+import type { ExtensionKind } from "../../types/extension";
+import { FormDialog } from "../FormDialog";
 
 type Props = {
+  kind: ExtensionKind;
+  // The name that is taken.
   name: string;
-  onResolve: (mode: ResolveMode, newName?: string) => void;
+  onOverwrite: () => Promise<void>;
+  onRename: (newName: string) => Promise<void>;
   onCancel: () => void;
 };
 
-export function ConflictDialog({ name, onResolve, onCancel }: Props) {
-  const [renaming, setRenaming] = useState(false);
-  const [newName, setNewName] = useState("");
+/** Asks what to do with an import whose name is taken. */
+export function ConflictDialog({
+  kind,
+  name,
+  onOverwrite,
+  onRename,
+  onCancel,
+}: Props) {
+  const fieldId = useId();
+  const [input, setInput] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const newName = input.trim();
 
-  const handleRenameConfirm = () => {
-    const trimmed = newName.trim();
-    if (trimmed === "") {
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await action();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rename = () => {
+    if (!/^[A-Za-z0-9_-]+$/.test(newName)) {
+      setError("半角の英数字・ハイフン・アンダースコアで入力してください");
       return;
     }
-    onResolve("rename", trimmed);
+    void run(() => onRename(newName));
   };
 
   return (
-    <Modal open onOpenChange={(open) => !open && onCancel()}>
-      <ModalContent size="small">
-        <ModalHeader showCloseButton={false}>
-          <ModalTitle>「{name}」はすでにあります</ModalTitle>
-        </ModalHeader>
-        <ModalBody>
-          <ModalDescription>どのように取り込みますか？</ModalDescription>
-          {renaming && (
-            <TextField
-              label="新しい名前"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              autoFocus
-            />
-          )}
-        </ModalBody>
-        <ModalFooter>
-          {renaming ? (
-            <>
-              <Button variant="secondary" onClick={() => setRenaming(false)}>
-                戻る
-              </Button>
-              <Button
-                onClick={handleRenameConfirm}
-                disabled={newName.trim() === ""}
-              >
-                取り込む
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                variant="secondary"
-                onClick={() => onResolve("overwrite")}
-              >
-                上書き
-              </Button>
-              <Button variant="secondary" onClick={() => onResolve("skip")}>
-                取り込まない
-              </Button>
-              <Button variant="secondary" onClick={() => setRenaming(true)}>
-                名前を変える
-              </Button>
-            </>
-          )}
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+    <FormDialog
+      eyebrow={kind === "agent" ? "AGENT IMPORT" : "SKILL IMPORT"}
+      title="同じ名前があります"
+      lead={`「${name}」はすでにあります。別の名前で取り込むか、上書きしてください。`}
+      summary="上書きすると、今の内容は元に戻せません。"
+      error={error}
+      action="別名で取り込む"
+      ready={newName !== ""}
+      busy={busy}
+      extraAction={
+        <Button
+          type="button"
+          variant="plain"
+          className="wf-button wf-button-danger"
+          disabled={busy}
+          onClick={() => run(onOverwrite)}
+        >
+          上書き
+        </Button>
+      }
+      onSubmit={rename}
+      onCancel={onCancel}
+    >
+      <div className="wf-field">
+        <label htmlFor={fieldId}>新しい名前</label>
+        <Input
+          id={fieldId}
+          classNames={{ wrapper: "wf-input" }}
+          placeholder={`${name}-2`}
+          value={input}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setError(null);
+          }}
+          autoFocus
+        />
+      </div>
+    </FormDialog>
   );
 }

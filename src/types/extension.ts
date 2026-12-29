@@ -10,5 +10,3 @@ export type ExtensionDocument = {
   // Null when the file could not be read.
   content: string | null;
 };
-
-export type ResolveMode = "overwrite" | "skip" | "rename";

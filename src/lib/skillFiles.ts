@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { readDir, readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import {
+  exists,
+  mkdir,
+  readDir,
+  readTextFile,
+  remove,
+  rename,
+  writeTextFile,
+} from "@tauri-apps/plugin-fs";
 import { skillPath } from "./skills";
 
 export const SKILL_MD = "SKILL.md";
@@ -42,7 +50,7 @@ export async function listSkillDirectory(
       // The app has no access to hidden files.
       .filter((e) => !e.name.startsWith("."))
       .map(async (e) => {
-        const path = directory ? `${directory}/${e.name}` : e.name;
+        const path = childOf(directory, e.name);
         return {
           name: e.name,
           path,
@@ -94,6 +102,83 @@ export async function writeSkillFile(
   await writeTextFile(await skillPath(skill, path), content, {
     create: false,
   });
+}
+
+export class EntryExistsError extends Error {
+  constructor(public readonly path: string) {
+    super(`"${path}" already exists`);
+    this.name = "EntryExistsError";
+  }
+}
+
+/** The directory that contains the entry, "" for the root of the skill. */
+export function parentOf(path: string): string {
+  return path.slice(0, Math.max(path.lastIndexOf("/"), 0));
+}
+
+/** The path of an entry in a directory, which is "" for the root. */
+function childOf(directory: string, name: string): string {
+  return directory ? `${directory}/${name}` : name;
+}
+
+/** Why a file or directory cannot have this name, null if it can. */
+export function entryNameProblem(name: string): string | null {
+  if (name.startsWith(".")) {
+    return "「.」で始まる名前は使えません";
+  }
+  // Windows does not allow most of these, and skills are passed on.
+  if (/[/\\:*?"<>|\p{Cc}]/u.test(name)) {
+    return '名前に / \\ : * ? " < > | は使えません';
+  }
+  return null;
+}
+
+/** Creates an empty file or a directory in `parent`; returns its path. */
+export async function createSkillEntry(
+  skill: string,
+  parent: string,
+  name: string,
+  isDirectory: boolean,
+): Promise<string> {
+  const path = childOf(parent, name);
+  const target = await skillPath(skill, path);
+  if (await exists(target)) throw new EntryExistsError(path);
+  if (isDirectory) await mkdir(target);
+  else await writeTextFile(target, "", { createNew: true });
+  return path;
+}
+
+/** Gives an entry another name in the same directory; returns its new path. */
+export async function renameSkillEntry(
+  skill: string,
+  path: string,
+  name: string,
+): Promise<string> {
+  const next = childOf(parentOf(path), name);
+  const target = await skillPath(skill, next);
+  // Renaming would replace it without asking.
+  if (await exists(target)) throw new EntryExistsError(next);
+  await rename(await skillPath(skill, path), target);
+  return next;
+}
+
+/** Deletes a file, or a directory with everything in it. */
+export async function deleteSkillEntry(
+  skill: string,
+  path: string,
+): Promise<void> {
+  if (path === "") throw new Error("not an entry of the skill");
+  await remove(await skillPath(skill, path), { recursive: true });
+}
+
+/** Whether `path` is the entry or, if that is a directory, inside it. */
+export function isWithin(path: string, entry: string): boolean {
+  return path === entry || path.startsWith(`${entry}/`);
+}
+
+/** Where `path` is after `from` was renamed to `to`. */
+export function movedPath(path: string, from: string, to: string): string {
+  return isWithin(path, from) ? to + path.slice(from.length) : path;
 }
 
 /**
