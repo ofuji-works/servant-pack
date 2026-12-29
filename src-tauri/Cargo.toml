@@ -35,3 +35,5 @@ uuid = { version = "1", features = ["v7"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Must match the version wry uses; needed to reach the webview's IME settings.
 webkit2gtk = "2.0"
+# Reads the notifications of other apps from the session bus.
+zbus = "5"

@@ -34,6 +34,23 @@ const MIGRATIONS: &[&str] = &[
         config  JSONB   NOT NULL
             CHECK (json_valid(config, 8) AND json_type(config) = 'object')
     )",
+    // `words` holds SQLite's binary JSON. The todos do not refer to the rules,
+    // because they stay when a rule goes.
+    "CREATE TABLE notification_rules (
+        id      TEXT    NOT NULL PRIMARY KEY,
+        app     TEXT    NOT NULL,
+        words   JSONB   NOT NULL
+            CHECK (json_valid(words, 8) AND json_type(words) = 'array'),
+        enabled INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE todos (
+        id          TEXT    NOT NULL PRIMARY KEY,
+        app         TEXT    NOT NULL,
+        title       TEXT    NOT NULL,
+        body        TEXT    NOT NULL,
+        received_at INTEGER NOT NULL,
+        done_at     INTEGER
+    )",
 ];
 
 /// Opens the database, creating or updating it as needed.

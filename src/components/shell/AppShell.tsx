@@ -5,6 +5,7 @@ import type { Answer } from "../../lib/claudeRequest";
 import { isRunning } from "../../lib/claudeRun";
 import type { Drafts } from "../../lib/drafts";
 import { isAskingInTerminal, lastRun, useSessions } from "../../lib/sessions";
+import { useTodos } from "../../lib/todos";
 import { useWorkflows } from "../../lib/workflows";
 import type { Workflow, WorkflowDraft } from "../../lib/workflows";
 import type { AppView } from "../../types/view";
@@ -13,6 +14,7 @@ import { RequestDialog } from "../chat/RequestDialog";
 import { FilesView } from "../files/FilesView";
 import { HomeView } from "../home/HomeView";
 import { SkillLibrary, WorkflowLibrary } from "../home/Library";
+import { NotificationsView } from "../notifications/NotificationsView";
 import { RunOutput } from "../run/RunOutput";
 import { PreferencesView } from "../preferences/PreferencesView";
 import { SessionPanel } from "../session/SessionPanel";
@@ -42,6 +44,7 @@ export function AppShell() {
     remove: removeWorkflow,
     ...workflows
   } = useWorkflows();
+  const todos = useTodos();
   const [editing, setEditing] = useState<WorkflowDraft | null>(null);
   const [drafts, setDrafts] = useState<Drafts>({});
   const { active, ...sessions } = useSessions();
@@ -246,6 +249,7 @@ export function AppShell() {
             onDraftsChange={setDrafts}
           />
         )}
+        {view === "notifications" && <NotificationsView state={todos} />}
         {view === "extensions" && (
           <SettingsPane drafts={drafts} onDraftsChange={setDrafts} />
         )}
@@ -264,6 +268,7 @@ export function AppShell() {
       <StatusBar />
       <Dock
         view={view}
+        openTodos={todos.todos.filter((t) => t.doneAt === null).length}
         onNavigate={setView}
         onUnavailable={showUnavailable}
       />

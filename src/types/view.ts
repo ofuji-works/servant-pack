@@ -3,4 +3,5 @@ export type AppView =
   | "workspace"
   | "extensions"
   | "settings"
-  | "files";
+  | "files"
+  | "notifications";

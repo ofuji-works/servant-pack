@@ -7,10 +7,13 @@ import skillsIcon from "../../assets/skillroom/dock-skills.svg";
 import marketIcon from "../../assets/skillroom/dock-market.svg";
 import settingsIcon from "../../assets/skillroom/dock-settings.svg";
 import filesIcon from "../../assets/skillroom/dock-files.svg";
+import notificationsIcon from "../../assets/skillroom/dock-notifications.svg";
 import localRuntime from "../../assets/skillroom/local-runtime.svg";
 
 type Props = {
   view: AppView;
+  // How many todos from notifications are open.
+  openTodos: number;
   onNavigate: (view: AppView) => void;
   onUnavailable: (label: string) => void;
 };
@@ -48,6 +51,12 @@ const ITEMS: DockItem[] = [
     className: "dock-item-files",
     view: "files",
   },
+  {
+    label: "通知",
+    icon: notificationsIcon,
+    className: "dock-item-notifications",
+    view: "notifications",
+  },
   { label: "Market", icon: marketIcon, className: "dock-item-market" },
   {
     label: "設定",
@@ -57,7 +66,7 @@ const ITEMS: DockItem[] = [
   },
 ];
 
-export function Dock({ view, onNavigate, onUnavailable }: Props) {
+export function Dock({ view, openTodos, onNavigate, onUnavailable }: Props) {
   return (
     <nav className="dock" aria-label="メインナビゲーション">
       <span className="dock-brand">
@@ -78,6 +87,14 @@ export function Dock({ view, onNavigate, onUnavailable }: Props) {
             >
               <img src={item.icon} alt="" />
               <span>{item.label}</span>
+              {target === "notifications" && openTodos > 0 && (
+                <span
+                  className="dock-count"
+                  aria-label={`未完了のTodo ${openTodos}件`}
+                >
+                  {openTodos > 99 ? "99+" : openTodos}
+                </span>
+              )}
             </Button>
           );
         })}
