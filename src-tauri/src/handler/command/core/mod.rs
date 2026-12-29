@@ -1,3 +1,4 @@
+pub mod claude_events;
 pub mod outputs;
 pub mod pty;
 pub mod work_directory;

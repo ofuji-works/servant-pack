@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useToast } from "../../context/ToastContext";
+import type { Answer } from "../../lib/claudeRequest";
 import { isRunning } from "../../lib/claudeRun";
 import type { Drafts } from "../../lib/drafts";
-import { lastRun, useSessions } from "../../lib/sessions";
+import { isAskingInTerminal, lastRun, useSessions } from "../../lib/sessions";
 import { useWorkflows } from "../../lib/workflows";
 import type { Workflow, WorkflowDraft } from "../../lib/workflows";
 import type { AppView } from "../../types/view";
@@ -57,7 +58,7 @@ export function AppShell() {
     sessions.update({ openFile: path, terminalOpen: false });
 
   const answerInTerminal =
-    run?.phase === "awaiting" && view === "home" && active.terminalOpen;
+    isAskingInTerminal(run) && view === "home" && active.terminalOpen;
   const { focusTerminal } = sessions;
   const focusTerminalRef = useRef(focusTerminal);
   useEffect(() => {
@@ -92,6 +93,13 @@ export function AppShell() {
   const sendMessage = () => {
     if (!sessions.send()) showNotReady();
   };
+
+  const answerRequest = (requestId: number, answer: Answer) =>
+    sessions.answer(requestId, answer).catch((e) => {
+      console.error("claude_answer failed", e);
+      sessions.update({ terminalOpen: true });
+      showToast("error", "回答を送れませんでした。ターミナルで答えてください");
+    });
 
   /** Starts something in the active session unless it is busy. */
   const start = (send: () => boolean): boolean => {
@@ -191,6 +199,11 @@ export function AppShell() {
                       onDraftChange={(draft) => sessions.update({ draft })}
                       pending={active.sent}
                       onSend={sendMessage}
+                      answerDraft={active.answerDraft}
+                      onAnswerDraftChange={(answerDraft) =>
+                        sessions.update({ answerDraft })
+                      }
+                      onAnswer={answerRequest}
                       onInterrupt={sessions.interrupt}
                     />
                   ),

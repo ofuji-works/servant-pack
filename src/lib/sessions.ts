@@ -5,6 +5,7 @@ import type { Terminal } from "@xterm/xterm";
 import { isReadyForInput, typeMessage } from "./chatInput";
 import type { SentMessage } from "./chatInput";
 import { isRunning, reduceRuns } from "./claudeRun";
+import type { Answer, AnswerDraft } from "./claudeRequest";
 import type { ClaudeEvent, ClaudeRun, RunAction } from "./claudeRun";
 import { mergeFiles, readHtmlOutputs, resultOf } from "./runResults";
 import { endExecutions, followRun, isActive } from "./workflowExecution";
@@ -40,6 +41,7 @@ export type Session = {
   // Whether home shows the terminal.
   terminalOpen: boolean;
   draft: string;
+  answerDraft: AnswerDraft | null;
   sent: SentMessage | null;
   // Something happened while another session was open.
   unread: boolean;
@@ -56,7 +58,13 @@ type State = {
 type SessionPatch = Partial<
   Pick<
     Session,
-    "directory" | "openFile" | "tab" | "terminalOpen" | "draft" | "sent"
+    | "directory"
+    | "openFile"
+    | "tab"
+    | "terminalOpen"
+    | "draft"
+    | "answerDraft"
+    | "sent"
   >
 >;
 
@@ -67,6 +75,7 @@ type Action =
   | { type: "activate"; id: string }
   | { type: "patch"; id: string; patch: SessionPatch }
   | { type: "run"; id: string; action: RunAction }
+  | { type: "askInTerminal"; id: string }
   | { type: "files"; id: string; files: HtmlOutput[]; result?: RunResult }
   | { type: "reveal"; id: string; runId: string; path: string }
   | { type: "unconfirmed"; id: string; sent: SentMessage }
@@ -83,11 +92,21 @@ const CONFIRM_TIMEOUT_MS = 8000;
 // Claude Code reports a finished turn through a hook at about the same time as
 // it goes idle. Going idle without one means that the turn was interrupted.
 const INTERRUPT_GRACE_MS = 1500;
+// A request that was closed without an answer is over by then, unless Claude
+// Code goes on asking in the terminal.
+const REQUEST_CLOSED_GRACE_MS = 2500;
+// Claude Code works on after an answer in the terminal, unless it asks again.
+const RESUME_DELAY_MS = 300;
 // Lets the color of a finished run be seen before its file covers it.
 const REVEAL_DELAY_MS = 1400;
 
 export function lastRun(session: Session): ClaudeRun | null {
   return session.runs[session.runs.length - 1] ?? null;
+}
+
+/** Whether only the terminal can take the answer that Claude waits for. */
+export function isAskingInTerminal(run: ClaudeRun | null): boolean {
+  return run?.phase === "awaiting" && run.requests.length === 0;
 }
 
 function createSession(id: string, number: number): Session {
@@ -105,6 +124,7 @@ function createSession(id: string, number: number): Session {
     tab: "workflows",
     terminalOpen: false,
     draft: "",
+    answerDraft: null,
     sent: null,
     unread: false,
   };
@@ -165,9 +185,11 @@ function applyRunAction(
   }
   if (run.id !== before?.id || run.phase !== before.phase) {
     // Claude needs an answer there. Only the user closes it again.
-    if (run.phase === "awaiting") next.terminalOpen = true;
+    if (isAskingInTerminal(run)) next.terminalOpen = true;
     next.unread = !active && run.phase !== "thinking";
   }
+  // Show what to answer.
+  if (run.requests.length > (before?.requests.length ?? 0)) next.tab = "chat";
   return next;
 }
 
@@ -245,6 +267,11 @@ function reduce(state: State, action: Action): State {
         ),
       };
     }
+
+    case "askInTerminal":
+      return updateSession(state, action.id, (s) =>
+        isAskingInTerminal(lastRun(s)) ? { ...s, terminalOpen: true } : s,
+      );
 
     case "files":
       return updateSession(state, action.id, (s) => {
@@ -349,8 +376,13 @@ export function useSessions() {
     const unlisten = listen<ClaudeEvent>(EVENT_NAME, ({ payload }) => {
       if (disposed) return;
       const id = payload.sessionId;
-      window.clearTimeout(terminalsRef.current.get(id)?.interruptTimer);
       dispatch({ type: "run", id, action: { type: "event", event: payload } });
+      if (payload.name === "RequestClosed") {
+        window.setTimeout(
+          () => dispatch({ type: "askInTerminal", id }),
+          REQUEST_CLOSED_GRACE_MS,
+        );
+      } else window.clearTimeout(terminalsRef.current.get(id)?.interruptTimer);
     });
     unlisten.catch((e) => console.error("claude events unavailable", e));
     return () => {
@@ -395,6 +427,21 @@ export function useSessions() {
     }, INTERRUPT_GRACE_MS);
   };
 
+  /** Notices an answer in the terminal, which no hook reports at once. */
+  const checkForResume = (id: string, run: ClaudeRun | null) => {
+    if (run?.phase !== "awaiting") return;
+    const requestIds = run.requests.map((r) => r.id);
+    window.setTimeout(() => {
+      if (terminalOf(id).idle) return;
+      dispatch({ type: "run", id, action: { type: "resumed", requestIds } });
+      for (const requestId of requestIds) {
+        invoke("claude_answer", { requestId, decision: null }).catch((e) =>
+          console.error("claude_answer failed", e),
+        );
+      }
+    }, RESUME_DELAY_MS);
+  };
+
   /** Callbacks for the session's <Terminal>. */
   const terminalProps = (session: Session) => ({
     onTerminal: (term: Terminal | null) => {
@@ -406,7 +453,10 @@ export function useSessions() {
       if (idle === terminal.idle) return;
       terminal.idle = idle;
       if (idle) checkForInterrupt(session.id, false);
-      else window.clearTimeout(terminal.interruptTimer);
+      else {
+        window.clearTimeout(terminal.interruptTimer);
+        checkForResume(session.id, lastRun(session));
+      }
     },
     onInput: (data: string) => {
       const mayDecline = data === "\x1b" || data === "\x03" || data === "\r";
@@ -439,6 +489,38 @@ export function useSessions() {
       CONFIRM_TIMEOUT_MS,
     );
     return true;
+  };
+
+  /** Answers a request of the active session. */
+  const answer = async (
+    requestId: number,
+    { decision, label, detail }: Answer,
+  ) => {
+    const { id } = active;
+    const accepted = await invoke<boolean>("claude_answer", {
+      requestId,
+      decision,
+    });
+    // Otherwise the terminal was faster, and an event tells about it.
+    if (!accepted) return;
+    window.clearTimeout(terminalOf(id).interruptTimer);
+    dispatch({
+      type: "run",
+      id,
+      action: { type: "answered", requestId, label, detail, at: Date.now() },
+    });
+  };
+
+  const interrupt = () => {
+    terminalOf(active.id).term?.input("\x1b");
+    // Declining the only question ends the run without any event.
+    if (lastRun(active)?.requests.length === 1) {
+      dispatch({
+        type: "run",
+        id: active.id,
+        action: { type: "interrupted", at: Date.now() },
+      });
+    }
   };
 
   const send = () => sendTo(active.id, active.draft, { draft: "" });
@@ -534,7 +616,8 @@ export function useSessions() {
     runSkill,
     runWorkflow,
     executions,
-    interrupt: () => terminalOf(active.id).term?.input("\x1b"),
+    answer,
+    interrupt,
     focusTerminal: () => terminalOf(active.id).term?.focus(),
     terminalProps,
   };

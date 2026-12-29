@@ -2,10 +2,12 @@ import { useEffect, useRef } from "react";
 import type { KeyboardEvent } from "react";
 import { Button, Textarea } from "@sun-asterisk/nova";
 import { isRunning } from "../../lib/claudeRun";
+import type { Answer, AnswerDraft } from "../../lib/claudeRequest";
 import type { ClaudeRun } from "../../lib/claudeRun";
 import type { HtmlOutput, RunResult } from "../../lib/runResults";
 import type { SentMessage } from "../../lib/chatInput";
 import { ChatTurn, UserMessage } from "./ChatTurn";
+import { RequestCard } from "./RequestCard";
 
 // How close to the end still counts as following the conversation.
 const FOLLOW_DISTANCE_PX = 40;
@@ -22,6 +24,9 @@ type Props = {
   // A message that Claude Code has not taken up yet.
   pending: SentMessage | null;
   onSend: () => void;
+  answerDraft: AnswerDraft | null;
+  onAnswerDraftChange: (draft: AnswerDraft) => void;
+  onAnswer: (requestId: number, answer: Answer) => void;
   onInterrupt: () => void;
 };
 
@@ -35,6 +40,9 @@ export function ChatPanel({
   onDraftChange,
   pending,
   onSend,
+  answerDraft,
+  onAnswerDraftChange,
+  onAnswer,
   onInterrupt,
 }: Props) {
   const logRef = useRef<HTMLDivElement>(null);
@@ -42,6 +50,7 @@ export function ChatPanel({
 
   const run = runs[runs.length - 1] ?? null;
   const running = isRunning(run);
+  const request = run?.requests[0];
   const sending = pending !== null && !pending.unconfirmed;
   const canSend = !running && !sending && draft.trim() !== "";
 
@@ -107,7 +116,20 @@ export function ChatPanel({
         )}
       </div>
 
-      <div className="chat-composer">
+      {run && request && (
+        <RequestCard
+          key={request.id}
+          request={request}
+          waiting={run.requests.length - 1}
+          draft={answerDraft}
+          onDraftChange={onAnswerDraftChange}
+          onAnswer={(answer) => onAnswer(request.id, answer)}
+          onInterrupt={onInterrupt}
+        />
+      )}
+
+      {/* Keeps what was typed while a request takes its place. */}
+      <div className="chat-composer" hidden={request !== undefined}>
         <Textarea
           className="chat-input"
           aria-label="Claude Code へのメッセージ"

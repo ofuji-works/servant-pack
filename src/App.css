@@ -882,6 +882,154 @@ body {
   gap: 8px;
 }
 
+.chat-composer[hidden] {
+  display: none;
+}
+
+/* What Claude asks takes the place of the message field. */
+.chat-request {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 78%;
+  padding: 12px;
+  border: 1px solid #7a62b3;
+  border-radius: 12px;
+  background-color: #211c33;
+  color: #ece7f7;
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.chat-request > header,
+.chat-request > footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-request > header {
+  justify-content: space-between;
+  color: #c9baff;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.chat-request h3 {
+  font-weight: 700;
+}
+
+.chat-request > footer {
+  justify-content: flex-end;
+}
+
+.chat-request-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  /* Room for the scrollbar, which would cover the options. */
+  margin-right: -10px;
+  padding-right: 10px;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.chat-request-body > * {
+  flex-shrink: 0;
+}
+
+.chat-request-body:focus-visible {
+  outline: 2px solid #7755e8;
+  outline-offset: 2px;
+}
+
+.chat-request-question {
+  font-weight: 700;
+}
+
+.chat-request-question > span {
+  display: block;
+  color: #b8afcb;
+  font-size: 10px;
+  line-height: 15px;
+}
+
+.chat-request-field > p {
+  color: #b8afcb;
+  font-size: 10px;
+  line-height: 15px;
+}
+
+.chat-request pre {
+  overflow: auto;
+  max-height: 180px;
+  padding: 7px 9px;
+  border: 1px solid #35334b;
+  border-radius: 7px;
+  background-color: #141420;
+  font-family: Menlo, Monaco, "Courier New", monospace;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: pre-wrap;
+}
+
+.chat-question,
+.chat-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-question + .chat-question {
+  padding-top: 10px;
+  border-top: 1px solid #39334c;
+}
+
+.chat-option {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid #39334c;
+  border-radius: 8px;
+  background-color: #191725;
+}
+
+.chat-option:has([data-state="checked"]) {
+  border-color: #9a7fe0;
+  background-color: #2d2546;
+}
+
+.chat-option > label {
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.chat-option > label > span {
+  display: block;
+  color: #b8afcb;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: pre-wrap;
+}
+
+/* The whole box can be clicked, except for the text field. */
+.chat-option > label::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.chat-option > .chat-input {
+  position: relative;
+  grid-column: 1 / -1;
+}
+
 .chat-input {
   width: 100%;
   min-width: 0;
