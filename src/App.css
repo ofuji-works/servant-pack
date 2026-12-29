@@ -248,7 +248,8 @@ body {
   color: #c9baff;
 }
 
-.dock-item-skills {
+.dock-item-skills,
+.dock-item-settings {
   color: #bdadff;
 }
 
