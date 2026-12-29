@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a3580"/><stop offset="1" stop-color="#191430"/></linearGradient>
+<radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#8f6bff" stop-opacity=".55"/><stop offset="1" stop-color="#8f6bff" stop-opacity="0"/></radialGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a58ae8" stop-opacity=".8"/><stop offset="1" stop-color="#5b4691" stop-opacity=".35"/></linearGradient>
+<linearGradient id="top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1eaff"/><stop offset="1" stop-color="#c9b6ff"/></linearGradient>
+<linearGradient id="left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a98bff"/><stop offset="1" stop-color="#7a58e0"/></linearGradient>
+<linearGradient id="right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7650e0"/><stop offset="1" stop-color="#4a2fa3"/></linearGradient>
+<linearGradient id="wl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a3fae"/><stop offset="1" stop-color="#8566e6"/></linearGradient>
+<linearGradient id="wr" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#432c8c"/><stop offset="1" stop-color="#6a4bcb"/></linearGradient>
+<linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e4d8ff"/><stop offset="1" stop-color="#b299fb"/></linearGradient>
+<radialGradient id="orb" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#dccfff"/><stop offset="1" stop-color="#9a7cf5"/></radialGradient>
+</defs>
+<rect x="64" y="64" width="896" height="896" rx="204" fill="url(#bg)"/>
+<rect x="69" y="69" width="886" height="886" rx="199" fill="none" stroke="url(#rim)" stroke-width="10"/>
+<circle cx="512" cy="512" r="430" fill="url(#glow)"/>
+<path d="M263.4 373.9L512.0 235.8L512.0 512.0L263.4 650.1Z" fill="url(#wl)"/>
+<path d="M512.0 235.8L760.6 373.9L760.6 650.1L512.0 512.0Z" fill="url(#wr)"/>
+<path d="M263.4 650.1L512.0 512.0L760.6 650.1L512.0 788.2Z" fill="url(#fl)"/>
+<path d="M263.4 373.9L512.0 235.8L760.6 373.9L760.6 650.1L512.0 788.2L263.4 650.1Z" fill="none" stroke="#d8caff" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="512" cy="650" rx="86" ry="44" fill="#6b49d6" opacity=".55"/>
+<circle cx="512" cy="478" r="118" fill="url(#orb)"/>
+</svg>
