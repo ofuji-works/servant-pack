@@ -1,4 +1,9 @@
+use std::sync::Mutex;
+
 use tauri::Manager;
+
+use crate::core::app_dir;
+use crate::core::database::{self, DatabaseState};
 
 #[derive(derive_new::new)]
 pub struct CoreHook<'a> {
@@ -7,8 +12,8 @@ pub struct CoreHook<'a> {
 
 impl CoreHook<'_> {
     pub fn setup(&self) -> Result<(), String> {
-        let home_path = self.app.path().home_dir().map_err(|e| e.to_string())?;
-        let app_path = home_path.join(".servantpack");
+        let app_path = app_dir::path(self.app).map_err(|e| e.to_string())?;
+        app_dir::allow_access(self.app).map_err(|e| e.to_string())?;
 
         if app_path.exists() && !app_path.is_dir() {
             return Err(format!(
@@ -20,6 +25,32 @@ impl CoreHook<'_> {
         std::fs::create_dir_all(&app_path).map_err(|e| e.to_string())?;
 
         self.install_claude_template(&app_path)?;
+
+        let connection = database::open(&app_path.join(database::FILE_NAME))
+            .map_err(|e| format!("failed to open the database: {e}"))?;
+        self.app.manage(DatabaseState(Mutex::new(connection)));
+
+        #[cfg(target_os = "linux")]
+        self.enable_ime_preedit()?;
+
+        Ok(())
+    }
+
+    /// wry turns inline preedit off on Linux, which leaves text being composed
+    /// invisible unless the input method draws it in a window of its own.
+    #[cfg(target_os = "linux")]
+    fn enable_ime_preedit(&self) -> Result<(), String> {
+        use webkit2gtk::{InputMethodContextExt, WebViewExt};
+
+        for window in self.app.webview_windows().values() {
+            window
+                .with_webview(|webview| {
+                    if let Some(context) = webview.inner().input_method_context() {
+                        context.set_enable_preedit(true);
+                    }
+                })
+                .map_err(|e| e.to_string())?;
+        }
 
         Ok(())
     }
@@ -46,7 +77,7 @@ impl CoreHook<'_> {
                 .path()
                 .resolve("claude/settings.json", tauri::path::BaseDirectory::Resource)
                 .map_err(|e| e.to_string())?;
-            std::fs::copy(&settings_src, &settings_path).map_err(|e| e.to_string())?;
+            copy_localized(&settings_src, &settings_path)?;
         }
 
         let hook_path = claude_path.join("hooks").join("scope-guard.sh");
@@ -59,7 +90,7 @@ impl CoreHook<'_> {
                     tauri::path::BaseDirectory::Resource,
                 )
                 .map_err(|e| e.to_string())?;
-            std::fs::copy(&hook_src, &hook_path).map_err(|e| e.to_string())?;
+            copy_localized(&hook_src, &hook_path)?;
 
             #[cfg(unix)]
             {
@@ -74,4 +105,10 @@ impl CoreHook<'_> {
 
         Ok(())
     }
+}
+
+/// Copies a file that names the directory of the app.
+fn copy_localized(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
+    let text = std::fs::read_to_string(from).map_err(|e| e.to_string())?;
+    std::fs::write(to, app_dir::localize(&text)).map_err(|e| e.to_string())
 }

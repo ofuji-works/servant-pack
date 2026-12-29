@@ -1,15 +1,14 @@
-import { Editor } from "./components/Editor";
-import { SplitPane } from "./components/SplitPane";
-import { Terminal } from "./components/Terminal";
-import "./App.css";
+import { ThemeProvider } from "@sun-asterisk/nova";
+import { AppShell } from "./components/shell/AppShell";
+import { ToastProvider } from "./context/ToastContext";
 
 function App() {
   return (
-    <SplitPane
-      left={<Editor />}
-      right={<Terminal />}
-      defaultRightPercent={50}
-    />
+    <ThemeProvider mode="dark" storage={null}>
+      <ToastProvider>
+        <AppShell />
+      </ToastProvider>
+    </ThemeProvider>
   );
 }
 

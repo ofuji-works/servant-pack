@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type FC } fro
 
 type Props = {
   left: ReactNode;
+  // Without a right pane the left one fills the width.
   right: ReactNode;
   defaultRightPercent?: number;
   minPercent?: number;
@@ -51,18 +52,25 @@ export const SplitPane: FC<Props> = ({
 
   return (
     <div ref={containerRef} className="split-pane">
-      <div className="split-pane-left" style={{ width: `${100 - rightPercent}%` }}>
+      <div className="split-pane-left" style={{ width: right ? `${100 - rightPercent}%` : "100%" }}>
         {left}
       </div>
-      <div
-        className="split-pane-divider"
-        role="separator"
-        aria-orientation="vertical"
-        onMouseDown={onMouseDown}
-      />
-      <div className="split-pane-right" style={{ width: `${rightPercent}%` }}>
-        {right}
-      </div>
+      {right && (
+        <>
+          <div
+            className="split-pane-divider"
+            role="separator"
+            aria-orientation="vertical"
+            onMouseDown={onMouseDown}
+          />
+          <div
+            className="split-pane-right"
+            style={{ width: `${rightPercent}%` }}
+          >
+            {right}
+          </div>
+        </>
+      )}
     </div>
   );
 }

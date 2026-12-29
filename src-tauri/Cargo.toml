@@ -20,9 +20,20 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 portable-pty = "0.9.0"
 derive-new = "0.7.0"
 anyhow = "1.0.102"
+tauri-plugin-fs = "2"
+zip = "8.6.0"
+rusqlite = { version = "0.44", features = ["bundled"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+uuid = { version = "1", features = ["v7"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Must match the version wry uses; needed to reach the webview's IME settings.
+webkit2gtk = "2.0"
+# Reads the notifications of other apps from the session bus.
+zbus = "5"

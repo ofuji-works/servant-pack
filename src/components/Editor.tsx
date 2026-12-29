@@ -1,9 +1,11 @@
 import { useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
+import { oneDark } from "@codemirror/theme-one-dark";
 import { vim } from "@replit/codemirror-vim";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@sun-asterisk/nova";
 
 type Mode = "source" | "preview";
 
@@ -14,42 +16,28 @@ export function Editor() {
   const [mode, setMode] = useState<Mode>("preview");
 
   return (
-    <div className="editor">
-      <div className="editor-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "source"}
-          className={mode === "source" ? "editor-tab editor-tab-active" : "editor-tab"}
-          onClick={() => setMode("source")}
-        >
-          Edit
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "preview"}
-          className={mode === "preview" ? "editor-tab editor-tab-active" : "editor-tab"}
-          onClick={() => setMode("preview")}
-        >
-          Preview
-        </button>
-      </div>
-      <div className="editor-body">
-        {mode === "source" ? (
-          <CodeMirror
-            value={content}
-            onChange={setContent}
-            extensions={[vim(), markdown()]}
-            height="100%"
-            style={{ height: "100%" }}
-          />
-        ) : (
-          <div className="editor-preview">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
-          </div>
-        )}
-      </div>
-    </div>
+    <Tabs
+      className="editor"
+      value={mode}
+      onValueChange={(value) => setMode(value as Mode)}
+    >
+      <TabsList className="editor-tabs">
+        <TabsTrigger value="source">Edit</TabsTrigger>
+        <TabsTrigger value="preview">Preview</TabsTrigger>
+      </TabsList>
+      <TabsContent value="source" className="editor-body">
+        <CodeMirror
+          value={content}
+          onChange={setContent}
+          extensions={[vim(), markdown()]}
+          theme={oneDark}
+          height="100%"
+          style={{ height: "100%" }}
+        />
+      </TabsContent>
+      <TabsContent value="preview" className="editor-body editor-preview markdown">
+        <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+      </TabsContent>
+    </Tabs>
   );
 }

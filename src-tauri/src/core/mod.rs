@@ -1,2 +1,15 @@
+pub mod app_dir;
+pub mod claude_events;
+pub mod daily;
+pub mod database;
+pub mod files;
 pub mod hook;
+pub mod mcp;
+pub mod notification;
+pub mod outputs;
 pub mod pty;
+pub mod session_dir;
+pub mod todo;
+pub mod work_directory;
+pub mod workflow;
+pub mod zip;
