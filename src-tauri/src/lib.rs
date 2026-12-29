@@ -5,6 +5,9 @@ use tauri::Manager;
 
 use crate::handler::command::core::outputs::read_html_outputs;
 use crate::handler::command::core::pty::{pty_close, pty_open, pty_resize, pty_write, PtyState};
+use crate::handler::command::core::workflow::{
+    workflow_create, workflow_delete, workflow_list, workflow_update,
+};
 use crate::handler::command::core::zip::extract_zip;
 use crate::handler::hook::core::setup_handler;
 
@@ -22,7 +25,11 @@ pub fn run() {
             pty_resize,
             pty_close,
             extract_zip,
-            read_html_outputs
+            read_html_outputs,
+            workflow_list,
+            workflow_create,
+            workflow_update,
+            workflow_delete
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

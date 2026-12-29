@@ -1,61 +1,80 @@
-import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Badge, Button } from "@sun-asterisk/nova";
-import { listSkillSummaries } from "../../lib/skills";
+import { useSkills } from "../../lib/useSkills";
+import type { SkillsState } from "../../lib/useSkills";
+import type { Workflow, WorkflowsState } from "../../lib/workflows";
 import type { SkillSummary } from "../../lib/skills";
-import { SAMPLE_WORKFLOWS } from "./workflows";
 import chartIcon from "../../assets/skillroom/chart.svg";
 import flowTileIcon from "../../assets/skillroom/flow-tile.svg";
 import skillIcon from "../../assets/skillroom/skill-doc.svg";
 
-type SkillsState =
-  | { status: "loading" }
-  | { status: "error" }
-  | { status: "ready"; skills: SkillSummary[] };
-
 type WorkflowLibraryProps = {
-  onRunWorkflow: () => void;
-  onOpenWorkspace: () => void;
+  state: WorkflowsState;
+  onRun: (workflow: Workflow) => void;
+  onEdit: (workflow: Workflow) => void;
+  onOpenWorkflows: () => void;
 };
 
 export function WorkflowLibrary({
-  onRunWorkflow,
-  onOpenWorkspace,
+  state: { status, workflows },
+  onRun,
+  onEdit,
+  onOpenWorkflows,
 }: WorkflowLibraryProps) {
   return (
     <>
-      <LibraryHeading title="WORKFLOWS" count={SAMPLE_WORKFLOWS.length} />
-      <ul className="library-list">
-        {SAMPLE_WORKFLOWS.map((workflow) => {
-          const ready = workflow.status === "ready";
-          return (
-            <li
-              key={workflow.id}
-              className={
-                ready ? "library-row library-row-ready" : "library-row"
-              }
-            >
-              <span
+      <LibraryHeading
+        title="WORKFLOWS"
+        count={status === "ready" ? workflows.length : undefined}
+      />
+      {workflows.length === 0 ? (
+        <p className="library-message" role="status">
+          {status === "loading"
+            ? "読み込み中…"
+            : status === "error"
+              ? "ワークフローを読み込めませんでした"
+              : "保存したワークフローはありません"}
+        </p>
+      ) : (
+        <ul className="library-list">
+          {workflows.map((workflow) => {
+            const ready = workflow.steps.length > 0;
+            return (
+              <li
+                key={workflow.id}
                 className={
-                  ready ? "library-tile library-tile-ready" : "library-tile"
+                  ready ? "library-row library-row-ready" : "library-row"
                 }
               >
-                <img src={ready ? chartIcon : flowTileIcon} alt="" />
-              </span>
-              <LibraryText name={workflow.name} detail={workflow.detail} />
-              <Button
-                variant={ready ? "primary" : "secondary"}
-                className="library-row-action"
-                aria-label={`${workflow.name}を${ready ? "実行" : "編集"}`}
-                onClick={ready ? onRunWorkflow : onOpenWorkspace}
-              >
-                {ready ? "実行" : "編集"}
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
-      <LibraryLink onClick={onOpenWorkspace}>すべてのワークフロー</LibraryLink>
+                <span
+                  className={
+                    ready ? "library-tile library-tile-ready" : "library-tile"
+                  }
+                >
+                  <img src={ready ? chartIcon : flowTileIcon} alt="" />
+                </span>
+                <LibraryText
+                  name={workflow.name}
+                  detail={
+                    ready
+                      ? workflow.steps.map((s) => s.name).join("  →  ")
+                      : "下書き  ·  スキル未設定"
+                  }
+                />
+                <Button
+                  variant={ready ? "primary" : "secondary"}
+                  className="library-row-action"
+                  aria-label={`${workflow.name}を${ready ? "実行" : "編集"}`}
+                  onClick={() => (ready ? onRun(workflow) : onEdit(workflow))}
+                >
+                  {ready ? "実行" : "編集"}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <LibraryLink onClick={onOpenWorkflows}>すべてのワークフロー</LibraryLink>
     </>
   );
 }
@@ -66,29 +85,7 @@ type SkillLibraryProps = {
 };
 
 export function SkillLibrary({ onRunSkill, onOpenMarket }: SkillLibraryProps) {
-  const [skillsState, setSkillsState] = useState<SkillsState>({
-    status: "loading",
-  });
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = () =>
-      listSkillSummaries()
-        .then((skills) => {
-          if (!cancelled) setSkillsState({ status: "ready", skills });
-        })
-        .catch((e) => {
-          console.error("failed to list skills", e);
-          if (!cancelled) setSkillsState({ status: "error" });
-        });
-    load();
-    // Skills may have been added outside the app in the meantime.
-    window.addEventListener("focus", load);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("focus", load);
-    };
-  }, []);
+  const skillsState = useSkills();
 
   return (
     <>

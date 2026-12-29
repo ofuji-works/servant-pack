@@ -1,4 +1,8 @@
+use std::sync::Mutex;
+
 use tauri::Manager;
+
+use crate::core::database::{self, DatabaseState};
 
 #[derive(derive_new::new)]
 pub struct CoreHook<'a> {
@@ -20,6 +24,10 @@ impl CoreHook<'_> {
         std::fs::create_dir_all(&app_path).map_err(|e| e.to_string())?;
 
         self.install_claude_template(&app_path)?;
+
+        let connection = database::open(&app_path.join("servantpack.db"))
+            .map_err(|e| format!("failed to open the database: {e}"))?;
+        self.app.manage(DatabaseState(Mutex::new(connection)));
 
         #[cfg(target_os = "linux")]
         self.enable_ime_preedit()?;

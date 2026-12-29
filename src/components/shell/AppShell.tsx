@@ -3,6 +3,8 @@ import { createPortal, flushSync } from "react-dom";
 import { useToast } from "../../context/ToastContext";
 import { isRunning } from "../../lib/claudeRun";
 import { lastRun, useSessions } from "../../lib/sessions";
+import { useWorkflows } from "../../lib/workflows";
+import type { Workflow, WorkflowDraft } from "../../lib/workflows";
 import type { AppView } from "../../types/view";
 import { ChatPanel } from "../chat/ChatPanel";
 import { HomeView } from "../home/HomeView";
@@ -12,16 +14,30 @@ import { SessionPanel } from "../session/SessionPanel";
 import { SettingsPane } from "../settings/SettingsPane";
 import { Terminal } from "../terminal/Terminal";
 import { TerminalSlot } from "../terminal/TerminalSlot";
-import { WorkspaceView } from "../workspace/WorkspaceView";
+import { WorkflowBuilder } from "../workflow/WorkflowBuilder";
+import { WorkflowView } from "../workflow/WorkflowView";
 import { AppHeader } from "./AppHeader";
 import { Dock } from "./Dock";
 import { SessionRail } from "./SessionRail";
 import { StatusBar } from "./StatusBar";
+import flowIcon from "../../assets/skillroom/wf-flow-small.svg";
+
+const NEW_WORKFLOW: WorkflowDraft = {
+  id: null,
+  name: "無題のワークフロー",
+  description: "",
+  steps: [],
+};
 
 export function AppShell() {
   const { showToast } = useToast();
   const [view, setView] = useState<AppView>("home");
-  const [workspaceOpened, setWorkspaceOpened] = useState(false);
+  const {
+    save: saveWorkflow,
+    remove: removeWorkflow,
+    ...workflows
+  } = useWorkflows();
+  const [editing, setEditing] = useState<WorkflowDraft | null>(null);
   const { active, ...sessions } = useSessions();
   const run = lastRun(active);
 
@@ -48,27 +64,9 @@ export function AppShell() {
     if (answerInTerminal) focusTerminalRef.current();
   }, [answerInTerminal, active.id]);
 
-  const navigate = (next: AppView) => {
-    if (next === "workspace") {
-      setWorkspaceOpened(true);
-    }
-    setView(next);
-  };
-
   const openRun = () => {
     if (isRunning(run)) sessions.update({ openFile: null });
-    navigate("home");
-  };
-
-  const selectSession = (id: string) => {
-    sessions.activate(id);
-    // The workspace shows the terminal of the session beside the editor.
-    if (view !== "workspace") navigate("home");
-  };
-
-  const addSession = () => {
-    sessions.add();
-    navigate("home");
+    setView("home");
   };
 
   const showNotReady = () =>
@@ -78,13 +76,22 @@ export function AppShell() {
     if (!sessions.send()) showNotReady();
   };
 
-  const runSkill = (name: string) => {
+  /** Starts something in the active session unless it is busy. */
+  const start = (send: () => boolean): boolean => {
     const sending = active.sent !== null && !active.sent.unconfirmed;
     if (isRunning(run) || sending) {
       showToast("info", "実行中の命令が終わってから、もう一度お試しください");
-    } else if (!sessions.runSkill(name)) {
-      showNotReady();
+      return false;
     }
+    if (send()) return true;
+    showNotReady();
+    return false;
+  };
+
+  const runSkill = (name: string) => start(() => sessions.runSkill(name));
+
+  const runWorkflow = (workflow: Workflow) => {
+    if (start(() => sessions.runWorkflow(workflow))) setView("home");
   };
 
   const toggleTerminal = () => {
@@ -94,7 +101,6 @@ export function AppShell() {
     if (visible) focusTerminal();
   };
 
-  // Only the current view may hold the slot: a session has one host to show.
   const terminal = <TerminalSlot key={active.id} host={active.host} />;
 
   const showUnavailable = (label: string) =>
@@ -103,7 +109,12 @@ export function AppShell() {
   return (
     <div className="app-shell">
       <AppHeader
-        onBack={view === "home" ? undefined : () => navigate("home")}
+        location={
+          view === "workspace"
+            ? { icon: flowIcon, label: "ワークフロー" }
+            : undefined
+        }
+        onBack={view === "home" ? undefined : () => setView("home")}
         // Offered only while the run is not already on screen.
         run={runOnScreen ? null : run}
         onOpenRun={openRun}
@@ -137,13 +148,10 @@ export function AppShell() {
                 contents={{
                   workflows: (
                     <WorkflowLibrary
-                      onRunWorkflow={() =>
-                        showToast(
-                          "info",
-                          "ワークフローの実行はまだ利用できません",
-                        )
-                      }
-                      onOpenWorkspace={() => navigate("workspace")}
+                      state={workflows}
+                      onRun={runWorkflow}
+                      onEdit={setEditing}
+                      onOpenWorkflows={() => setView("workspace")}
                     />
                   ),
                   skills: (
@@ -173,15 +181,16 @@ export function AppShell() {
             }
           />
         )}
-        {/* Stays mounted once opened so the PTY session and editor survive. */}
-        {workspaceOpened && (
-          <section
-            className="app-panel"
-            aria-label="ワークフロー"
-            hidden={view !== "workspace"}
-          >
-            <WorkspaceView terminal={view === "workspace" && terminal} />
-          </section>
+        {view === "workspace" && (
+          <WorkflowView
+            state={workflows}
+            executions={sessions.executions}
+            onRun={runWorkflow}
+            onEdit={setEditing}
+            onCreate={() => setEditing(NEW_WORKFLOW)}
+            onOpenMarket={() => showUnavailable("Market")}
+            onOpenSkills={() => setView("extensions")}
+          />
         )}
         {view === "extensions" && (
           <section className="app-panel" aria-label="スキル">
@@ -203,16 +212,27 @@ export function AppShell() {
       <StatusBar />
       <Dock
         view={view}
-        onNavigate={navigate}
+        onNavigate={setView}
         onUnavailable={showUnavailable}
       />
-      <SessionRail
-        sessions={sessions.sessions}
-        activeId={active.id}
-        onSelect={selectSession}
-        onAdd={addSession}
-        onClose={sessions.close}
-      />
+      {view === "home" && (
+        <SessionRail
+          sessions={sessions.sessions}
+          activeId={active.id}
+          onSelect={sessions.activate}
+          onAdd={sessions.add}
+          onClose={sessions.close}
+        />
+      )}
+      {editing && (
+        <WorkflowBuilder
+          draft={editing}
+          onSave={saveWorkflow}
+          onDelete={removeWorkflow}
+          onClose={() => setEditing(null)}
+          onFindSkills={() => showUnavailable("Market")}
+        />
+      )}
     </div>
   );
 }

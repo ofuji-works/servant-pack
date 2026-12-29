@@ -7,7 +7,16 @@ import type { SentMessage } from "./chatInput";
 import { isRunning, reduceRuns } from "./claudeRun";
 import type { ClaudeEvent, ClaudeRun, RunAction } from "./claudeRun";
 import { mergeFiles, readHtmlOutputs, resultOf } from "./runResults";
+import { endExecutions, followRun, isActive } from "./workflowExecution";
+import type { WorkflowExecution } from "./workflowExecution";
+import { stepCommand } from "./workflows";
+import type { Workflow } from "./workflows";
 import type { HtmlOutput, RunResult } from "./runResults";
+
+const MAX_EXECUTIONS = 5;
+// How often and how long to look whether the next step can be sent.
+const NEXT_STEP_INTERVAL_MS = 300;
+const NEXT_STEP_TIMEOUT_MS = 15000;
 
 export type SessionTab = "workflows" | "skills" | "chat";
 
@@ -38,6 +47,8 @@ type State = {
   // Never empty, in the order of their numbers.
   sessions: Session[];
   activeId: string;
+  // The latest workflows started since the app was opened, newest first.
+  executions: WorkflowExecution[];
 };
 
 type SessionPatch = Partial<
@@ -52,7 +63,10 @@ type Action =
   | { type: "run"; id: string; action: RunAction }
   | { type: "files"; id: string; files: HtmlOutput[]; result?: RunResult }
   | { type: "reveal"; id: string; runId: string; path: string }
-  | { type: "unconfirmed"; id: string; sent: SentMessage };
+  | { type: "unconfirmed"; id: string; sent: SentMessage }
+  | { type: "execute"; execution: WorkflowExecution }
+  | { type: "stepSent"; executionId: string }
+  | { type: "giveUp"; id: string };
 
 /** Has the same limit as src-tauri/src/handler/command/core/pty.rs. */
 export const MAX_SESSIONS = 5;
@@ -106,13 +120,13 @@ function restoreState(): State {
     };
     const sessions = saved.sessions.map((s) => createSession(s.id, s.number));
     if (sessions.some((s) => s.id === saved.activeId)) {
-      return { sessions, activeId: saved.activeId };
+      return { sessions, activeId: saved.activeId, executions: [] };
     }
   } catch {
     // Nothing saved yet.
   }
   const session = newSession([]);
-  return { sessions: [session], activeId: session.id };
+  return { sessions: [session], activeId: session.id, executions: [] };
 }
 
 function updateSession(
@@ -156,6 +170,7 @@ function reduce(state: State, action: Action): State {
       return state.sessions.length >= MAX_SESSIONS
         ? state
         : {
+            ...state,
             sessions: [...state.sessions, action.session].sort(
               (a, b) => a.number - b.number,
             ),
@@ -166,10 +181,17 @@ function reduce(state: State, action: Action): State {
       const index = state.sessions.findIndex((s) => s.id === action.id);
       if (index < 0 || state.sessions.length === 1) return state;
       const sessions = state.sessions.filter((s) => s.id !== action.id);
-      if (state.activeId !== action.id) return { ...state, sessions };
+      const executions = endExecutions(
+        state.executions,
+        action.id,
+        "cancelled",
+      );
+      if (state.activeId !== action.id) {
+        return { ...state, sessions, executions };
+      }
       const neighbor = sessions[Math.min(index, sessions.length - 1)];
       return reduce(
-        { sessions, activeId: neighbor.id },
+        { sessions, activeId: neighbor.id, executions },
         { type: "activate", id: neighbor.id },
       );
     }
@@ -186,10 +208,24 @@ function reduce(state: State, action: Action): State {
         ...action.patch,
       }));
 
-    case "run":
-      return updateSession(state, action.id, (s) =>
+    case "run": {
+      const next = updateSession(state, action.id, (s) =>
         applyRunAction(s, action.action, s.id === state.activeId),
       );
+      const runIn = ({ sessions }: State) => {
+        const session = sessions.find((s) => s.id === action.id);
+        return session ? lastRun(session) : null;
+      };
+      return {
+        ...next,
+        executions: followRun(
+          state.executions,
+          action.id,
+          runIn(state),
+          runIn(next),
+        ),
+      };
+    }
 
     case "files":
       return updateSession(state, action.id, (s) => {
@@ -211,12 +247,40 @@ function reduce(state: State, action: Action): State {
           : s,
       );
 
-    case "unconfirmed":
-      return updateSession(state, action.id, (s) =>
-        s.sent === action.sent
-          ? { ...s, sent: { ...s.sent, unconfirmed: true } }
-          : s,
-      );
+    case "unconfirmed": {
+      const session = state.sessions.find((s) => s.id === action.id);
+      if (session?.sent !== action.sent) return state;
+      return {
+        ...updateSession(state, action.id, (s) => ({
+          ...s,
+          sent: { ...action.sent, unconfirmed: true },
+        })),
+        executions: endExecutions(state.executions, action.id, "failed"),
+      };
+    }
+
+    case "execute":
+      return {
+        ...state,
+        executions: [action.execution, ...state.executions].slice(
+          0,
+          MAX_EXECUTIONS,
+        ),
+      };
+
+    case "giveUp":
+      return {
+        ...state,
+        executions: endExecutions(state.executions, action.id, "failed"),
+      };
+
+    case "stepSent":
+      return {
+        ...state,
+        executions: state.executions.map((e) =>
+          e.id === action.executionId ? { ...e, waiting: false } : e,
+        ),
+      };
   }
 }
 
@@ -230,7 +294,7 @@ type TerminalState = {
 /** Runs several Claude Code sessions side by side. */
 export function useSessions() {
   const [state, dispatch] = useReducer(reduce, null, restoreState);
-  const { sessions, activeId } = state;
+  const { sessions, activeId, executions } = state;
   const active = sessions.find((s) => s.id === activeId) ?? sessions[0];
 
   useEffect(() => {
@@ -328,8 +392,11 @@ export function useSessions() {
     dispatch({ type: "patch", id: active.id, patch });
 
   /** Sends a message. Returns false when Claude Code is not ready for it. */
-  const sendText = (message: string, patch: SessionPatch): boolean => {
-    const { id } = active;
+  const sendTo = (
+    id: string,
+    message: string,
+    patch: SessionPatch,
+  ): boolean => {
     const { term } = terminalOf(id);
     if (!term || !isReadyForInput(term)) return false;
 
@@ -344,10 +411,60 @@ export function useSessions() {
     return true;
   };
 
-  const send = () => sendText(active.draft, { draft: "" });
+  const send = () => sendTo(active.id, active.draft, { draft: "" });
 
   /** Runs a skill in the active session, and shows it in the chat. */
-  const runSkill = (name: string) => sendText(`/${name}`, { tab: "chat" });
+  const runSkill = (name: string) =>
+    sendTo(active.id, `/${name}`, { tab: "chat" });
+
+  /** Runs the skills of a workflow one after another in the active session. */
+  const runWorkflow = (workflow: Workflow): boolean => {
+    const patch: SessionPatch = { tab: "chat", openFile: null };
+    if (!sendTo(active.id, stepCommand(workflow.steps[0]), patch)) return false;
+    dispatch({
+      type: "execute",
+      execution: {
+        id: crypto.randomUUID(),
+        workflow,
+        sessionId: active.id,
+        startedAt: Date.now(),
+        step: 0,
+        waiting: false,
+        status: "running",
+      },
+    });
+    return true;
+  };
+
+  // Claude Code reports a finished run slightly before it takes new input.
+  const sendNextStep = (execution: WorkflowExecution): boolean => {
+    const { id, sessionId, workflow, step } = execution;
+    const command = stepCommand(workflow.steps[step]);
+    if (!terminalOf(sessionId).idle || !sendTo(sessionId, command, {})) {
+      return false;
+    }
+    dispatch({ type: "stepSent", executionId: id });
+    return true;
+  };
+  const sendNextStepRef = useRef(sendNextStep);
+  useEffect(() => {
+    sendNextStepRef.current = sendNextStep;
+  });
+  useEffect(() => {
+    const timers = executions
+      .filter((e) => e.waiting && isActive(e))
+      .map((execution) => {
+        const giveUpAt = Date.now() + NEXT_STEP_TIMEOUT_MS;
+        const timer = window.setInterval(() => {
+          if (sendNextStepRef.current(execution)) window.clearInterval(timer);
+          else if (Date.now() > giveUpAt) {
+            dispatch({ type: "giveUp", id: execution.sessionId });
+          }
+        }, NEXT_STEP_INTERVAL_MS);
+        return timer;
+      });
+    return () => timers.forEach((timer) => window.clearInterval(timer));
+  }, [executions]);
 
   const close = (id: string) => {
     window.clearTimeout(terminalOf(id).interruptTimer);
@@ -368,6 +485,8 @@ export function useSessions() {
     update,
     send,
     runSkill,
+    runWorkflow,
+    executions,
     interrupt: () => terminalOf(active.id).term?.input("\x1b"),
     focusTerminal: () => terminalOf(active.id).term?.focus(),
     terminalProps,

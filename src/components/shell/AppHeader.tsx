@@ -5,6 +5,8 @@ import runDot from "../../assets/skillroom/run-status.svg";
 import statusIndicator from "../../assets/skillroom/status-indicator.svg";
 
 type Props = {
+  // Where the user is, unless it is the home view.
+  location?: { icon: string; label: string };
   // Absent on the home view.
   onBack?: () => void;
   // A run that is not on screen, to offer a way back to it.
@@ -13,6 +15,7 @@ type Props = {
 };
 
 export function AppHeader({
+  location,
   onBack,
   run,
   onOpenRun,
@@ -21,6 +24,12 @@ export function AppHeader({
     <header className="app-header">
       <div className="app-header-start">
         <h1 className="app-title">Skillroom</h1>
+        {location && (
+          <p className="app-location">
+            <img src={location.icon} alt="" />
+            {location.label}
+          </p>
+        )}
         {onBack && (
           <Button variant="plain" className="header-button" onClick={onBack}>
             <span aria-hidden>←</span>
