@@ -23,7 +23,7 @@ export type SessionTab = "workflows" | "skills" | "chat";
 
 /** One Claude Code with its own terminal and conversation. */
 export type Session = {
-  // A timestamp, which also names its directory in ~/.servantpack/sessions.
+  // A timestamp, which also names its directory in sessions/ of the app.
   id: string;
   // Shown to the user; a closed session's number is used again.
   number: number;

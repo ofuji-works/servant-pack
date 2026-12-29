@@ -1,3 +1,4 @@
+pub mod app_dir;
 pub mod claude_events;
 pub mod database;
 pub mod hook;

@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 
-use tauri::Manager;
-
+use crate::core::app_dir;
 use crate::core::database::DatabaseState;
 use crate::core::work_directory;
 
@@ -24,7 +23,7 @@ pub fn work_directory_get(
     let is_chosen = chosen.is_some();
     let path = match chosen {
         Some(path) => path,
-        None => app_dir(&app)?,
+        None => app_directory_get(app)?,
     };
     Ok(WorkDirectory {
         exists: path.is_dir(),
@@ -41,11 +40,12 @@ pub fn work_directory_set(
     path: Option<String>,
 ) -> Result<(), String> {
     let connection = state.0.lock().map_err(|e| e.to_string())?;
-    work_directory::choose(&connection, &app_dir(&app)?, path.as_deref())
+    work_directory::choose(&connection, &app_directory_get(app)?, path.as_deref())
         .map_err(|e| e.to_string())
 }
 
-fn app_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    Ok(home.join(".servantpack"))
+/// Where the app keeps its own files, such as the skills.
+#[tauri::command]
+pub fn app_directory_get(app: tauri::AppHandle) -> Result<PathBuf, String> {
+    app_dir::path(&app).map_err(|e| e.to_string())
 }

@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
-use crate::core::session_dir;
+use crate::core::{app_dir, session_dir};
 
 #[derive(derive_new::new)]
 pub struct PtySession {
@@ -68,11 +68,8 @@ impl Pty<'_> {
         let pair = portable_pty::native_pty_system()
             .openpty(pty_size)
             .map_err(|e| anyhow::anyhow!("pty:open error: {}", e.to_string()))?;
-        let home = app
-            .path()
-            .home_dir()
+        let app_dir = app_dir::path(&app)
             .map_err(|e| anyhow::anyhow!("pty:open error: failed to resolve home: {}", e))?;
-        let app_dir = home.join(".servantpack");
         if let Some(work_dir) = work_dir.as_deref().filter(|dir| !dir.is_dir()) {
             anyhow::bail!("the work directory {} does not exist", work_dir.display());
         }

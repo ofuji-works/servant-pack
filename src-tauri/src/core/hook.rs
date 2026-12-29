@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use tauri::Manager;
 
+use crate::core::app_dir;
 use crate::core::database::{self, DatabaseState};
 
 #[derive(derive_new::new)]
@@ -11,8 +12,8 @@ pub struct CoreHook<'a> {
 
 impl CoreHook<'_> {
     pub fn setup(&self) -> Result<(), String> {
-        let home_path = self.app.path().home_dir().map_err(|e| e.to_string())?;
-        let app_path = home_path.join(".servantpack");
+        let app_path = app_dir::path(self.app).map_err(|e| e.to_string())?;
+        app_dir::allow_access(self.app).map_err(|e| e.to_string())?;
 
         if app_path.exists() && !app_path.is_dir() {
             return Err(format!(
@@ -76,7 +77,7 @@ impl CoreHook<'_> {
                 .path()
                 .resolve("claude/settings.json", tauri::path::BaseDirectory::Resource)
                 .map_err(|e| e.to_string())?;
-            std::fs::copy(&settings_src, &settings_path).map_err(|e| e.to_string())?;
+            copy_localized(&settings_src, &settings_path)?;
         }
 
         let hook_path = claude_path.join("hooks").join("scope-guard.sh");
@@ -89,7 +90,7 @@ impl CoreHook<'_> {
                     tauri::path::BaseDirectory::Resource,
                 )
                 .map_err(|e| e.to_string())?;
-            std::fs::copy(&hook_src, &hook_path).map_err(|e| e.to_string())?;
+            copy_localized(&hook_src, &hook_path)?;
 
             #[cfg(unix)]
             {
@@ -104,4 +105,10 @@ impl CoreHook<'_> {
 
         Ok(())
     }
+}
+
+/// Copies a file that names the directory of the app.
+fn copy_localized(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
+    let text = std::fs::read_to_string(from).map_err(|e| e.to_string())?;
+    std::fs::write(to, app_dir::localize(&text)).map_err(|e| e.to_string())
 }

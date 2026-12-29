@@ -1,4 +1,4 @@
-import { homeDir, join } from "@tauri-apps/api/path";
+import { join } from "@tauri-apps/api/path";
 import {
   copyFile,
   exists,
@@ -9,8 +9,8 @@ import {
   writeTextFile,
 } from "@tauri-apps/plugin-fs";
 import type { ExtensionEntry } from "../types/extension";
+import { appPath } from "./appDirectory";
 
-const AGENTS_SUBPATH = ".servantpack/.claude/agents";
 const NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 export type ImportMode =
@@ -33,7 +33,7 @@ export class InvalidAgentNameError extends Error {
 }
 
 async function agentsDir(): Promise<string> {
-  const dir = await join(await homeDir(), AGENTS_SUBPATH);
+  const dir = await appPath(".claude", "agents");
   await mkdir(dir, { recursive: true });
   return dir;
 }

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { homeDir, join } from "@tauri-apps/api/path";
+import { join } from "@tauri-apps/api/path";
 import {
   copyFile,
   exists,
@@ -12,9 +12,9 @@ import {
   writeTextFile,
 } from "@tauri-apps/plugin-fs";
 import type { ExtensionEntry } from "../types/extension";
+import { appPath } from "./appDirectory";
 import { parseFrontmatterField } from "./frontmatter";
 
-const SKILLS_SUBPATH = ".servantpack/.claude/skills";
 const NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 // Staging dirs must NOT be dotfiles: on Unix the fs capability glob defaults to
 // require_literal_leading_dot=true, so `skills/*` would not match a `.tmp-*` dir
@@ -59,7 +59,7 @@ type ExtractZipError = {
 };
 
 async function skillsDir(): Promise<string> {
-  const dir = await join(await homeDir(), SKILLS_SUBPATH);
+  const dir = await appPath(".claude", "skills");
   await mkdir(dir, { recursive: true });
   return dir;
 }
