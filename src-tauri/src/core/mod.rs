@@ -1,5 +1,6 @@
 pub mod app_dir;
 pub mod claude_events;
+pub mod daily;
 pub mod database;
 pub mod files;
 pub mod hook;

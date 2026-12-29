@@ -14,6 +14,12 @@ const MAX_SESSIONS: usize = 5;
 pub struct PtyState(Mutex<HashMap<String, PtySession>>);
 
 impl PtyState {
+    /// The IDs of the open sessions.
+    pub fn ids(&self) -> anyhow::Result<Vec<String>> {
+        let sessions = self.0.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        Ok(sessions.keys().cloned().collect())
+    }
+
     /// Called when the app quits, which ends the sessions by itself.
     pub fn clean_up(&self) {
         if let Ok(sessions) = self.0.lock() {

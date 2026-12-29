@@ -3385,6 +3385,7 @@ name = "servant-pack"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "derive-new",
  "portable-pty",
  "rusqlite",
