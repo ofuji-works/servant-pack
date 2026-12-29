@@ -1,1 +1,6 @@
-export type AppView = "home" | "workspace" | "extensions" | "settings";
+export type AppView =
+  | "home"
+  | "workspace"
+  | "extensions"
+  | "settings"
+  | "files";

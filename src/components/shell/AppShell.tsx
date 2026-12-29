@@ -10,6 +10,7 @@ import type { Workflow, WorkflowDraft } from "../../lib/workflows";
 import type { AppView } from "../../types/view";
 import { ChatPanel } from "../chat/ChatPanel";
 import { RequestDialog } from "../chat/RequestDialog";
+import { FilesView } from "../files/FilesView";
 import { HomeView } from "../home/HomeView";
 import { SkillLibrary, WorkflowLibrary } from "../home/Library";
 import { RunOutput } from "../run/RunOutput";
@@ -234,6 +235,16 @@ export function AppShell() {
         )}
         {view === "settings" && (
           <PreferencesView onWorkDirectoryChange={sessions.restartUnused} />
+        )}
+        {view === "files" && (
+          <FilesView
+            // Every finished run counts, whichever session it belongs to.
+            runsRevision={sessions.sessions
+              .flatMap((s) => s.runs)
+              .filter((r) => !isRunning(r)).length}
+            drafts={drafts}
+            onDraftsChange={setDrafts}
+          />
         )}
         {view === "extensions" && (
           <SettingsPane drafts={drafts} onDraftsChange={setDrafts} />

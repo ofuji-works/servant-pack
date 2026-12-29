@@ -1,6 +1,7 @@
 pub mod app_dir;
 pub mod claude_events;
 pub mod database;
+pub mod files;
 pub mod hook;
 pub mod outputs;
 pub mod pty;

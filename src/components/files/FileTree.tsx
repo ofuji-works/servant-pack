@@ -1,52 +1,44 @@
 import { useEffect, useState } from "react";
 import type { MouseEvent } from "react";
 import { Button } from "@sun-asterisk/nova";
-import { useToast } from "../../context/ToastContext";
-import {
-  deleteSkillEntry,
-  isWithin,
-  listSkillDirectory,
-  movedPath,
-  parentOf,
-} from "../../lib/skillFiles";
-import type { SkillEntry } from "../../lib/skillFiles";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { movedPath, parentOf } from "../../lib/files";
+import type { FileEntry, FileTreeStore } from "../../lib/files";
 import { NewEntryDialog, RenameDialog } from "./EntryNameDialog";
 import { FileTreeMenu } from "./FileTreeMenu";
 import type { MenuAction, MenuTarget } from "./FileTreeMenu";
 import docIcon from "../../assets/skillroom/skill-doc.svg";
 
 type Props = {
-  skill: string;
+  store: FileTreeStore;
   // Changes when the files may have changed.
   revision: number;
-  openFile: string;
+  openFile: string | null;
   isUnsaved: (path: string) => boolean;
   disabled: boolean;
   onOpen: (path: string) => void;
   onCreated: (path: string, isDirectory: boolean) => void;
   onRenamed: (from: string, to: string) => void;
-  onDeleted: (path: string) => void;
+  onDelete: (entry: FileEntry) => void;
 };
 
-/** The files of a skill. A directory is read when it is opened. */
+/** The files of a store. A directory is read when it is opened. */
 export function FileTree({
   onCreated,
   onRenamed,
-  onDeleted,
+  onDelete,
   ...props
 }: Props) {
-  const { skill, disabled } = props;
-  const { showToast } = useToast();
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const { store, disabled } = props;
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+    new Set(store.expanded),
+  );
   const [creating, setCreating] = useState<{
     isDirectory: boolean;
-    // "" for the root of the skill.
+    // "" for the root.
     parent: string;
   } | null>(null);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
-  const [renaming, setRenaming] = useState<SkillEntry | null>(null);
-  const [deleting, setDeleting] = useState<SkillEntry | null>(null);
+  const [renaming, setRenaming] = useState<FileEntry | null>(null);
 
   const toggle = (directory: string) => {
     const next = new Set(expanded);
@@ -54,7 +46,7 @@ export function FileTree({
     setExpanded(next);
   };
 
-  const openMenu = (e: MouseEvent, entry: SkillEntry | null) => {
+  const openMenu = (e: MouseEvent, entry: FileEntry | null) => {
     e.preventDefault();
     e.stopPropagation();
     if (!disabled) setMenu({ entry, x: e.clientX, y: e.clientY });
@@ -72,22 +64,7 @@ export function FileTree({
             : parentOf(entry.path);
       setCreating({ isDirectory: action === "directory", parent });
     } else if (action === "rename") setRenaming(entry);
-    else setDeleting(entry);
-  };
-
-  const confirmDelete = async ({ name, path }: SkillEntry) => {
-    setDeleting(null);
-    try {
-      await deleteSkillEntry(skill, path);
-      setExpanded(
-        (prev) => new Set([...prev].filter((d) => !isWithin(d, path))),
-      );
-      onDeleted(path);
-      showToast("success", `「${name}」を削除しました`);
-    } catch (e) {
-      console.error(`failed to delete ${skill}/${path}`, e);
-      showToast("error", `「${name}」を削除できませんでした: ${String(e)}`);
-    }
+    else if (entry) onDelete(entry);
   };
 
   return (
@@ -127,13 +104,14 @@ export function FileTree({
           // Another place needs another anchor.
           key={`${menu.x},${menu.y}`}
           target={menu}
+          fixed={menu.entry !== null && !!store.isFixed?.(menu.entry.path)}
           onSelect={selectFromMenu}
           onClose={() => setMenu(null)}
         />
       )}
       {renaming && (
         <RenameDialog
-          skill={skill}
+          store={store}
           entry={renaming}
           onRenamed={(to) => {
             const from = renaming.path;
@@ -146,22 +124,9 @@ export function FileTree({
           onCancel={() => setRenaming(null)}
         />
       )}
-      {deleting && (
-        <ConfirmDialog
-          title={`「${deleting.name}」を削除しますか？`}
-          description={
-            deleting.isDirectory
-              ? "中のファイルもすべて削除されます。この操作は元に戻せません。"
-              : "この操作は元に戻せません。"
-          }
-          action="削除"
-          onConfirm={() => confirmDelete(deleting)}
-          onCancel={() => setDeleting(null)}
-        />
-      )}
       {creating && (
         <NewEntryDialog
-          skill={skill}
+          store={store}
           {...creating}
           onCreated={(path) => {
             const { isDirectory, parent } = creating;
@@ -184,27 +149,28 @@ export function FileTree({
 
 type DirectoryProps = Omit<
   Props,
-  "onCreated" | "onRenamed" | "onDeleted"
+  "onCreated" | "onRenamed" | "onDelete"
 > & {
   path: string;
   // The entry whose menu is open.
   menuPath: string | null;
-  onMenu: (e: MouseEvent, entry: SkillEntry) => void;
+  onMenu: (e: MouseEvent, entry: FileEntry) => void;
   expanded: ReadonlySet<string>;
   onToggle: (directory: string) => void;
 };
 
 function Directory({ path, ...props }: DirectoryProps) {
-  const { skill, revision, openFile, isUnsaved, disabled, onOpen } = props;
+  const { store, revision, openFile, isUnsaved, disabled, onOpen } = props;
   const { expanded, menuPath, onToggle, onMenu } = props;
   // Null while loading.
-  const [entries, setEntries] = useState<SkillEntry[] | "error" | null>(null);
+  const [entries, setEntries] = useState<FileEntry[] | "error" | null>(null);
 
   useEffect(() => {
     let stale = false;
-    listSkillDirectory(skill, path)
+    store
+      .list(path)
       .catch((e) => {
-        console.error(`failed to list ${skill}/${path}`, e);
+        console.error(`failed to list ${store.key}/${path}`, e);
         return "error" as const;
       })
       .then((next) => {
@@ -213,7 +179,8 @@ function Directory({ path, ...props }: DirectoryProps) {
     return () => {
       stale = true;
     };
-  }, [skill, path, revision]);
+    // The key stands for the store.
+  }, [store.key, path, revision]);
 
   if (entries === null) return null;
   if (entries === "error" || entries.length === 0) {
@@ -247,7 +214,7 @@ function Directory({ path, ...props }: DirectoryProps) {
               ) : (
                 <img src={docIcon} alt="" />
               )}
-              <span className="file-tree-name">{entry.name}</span>
+              <span className="file-tree-name">{entry.label ?? entry.name}</span>
               {!entry.isDirectory && isUnsaved(entry.path) && (
                 <span
                   className="file-tree-unsaved"

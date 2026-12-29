@@ -4,6 +4,9 @@ pub mod handler;
 use tauri::Manager;
 
 use crate::handler::command::core::claude_events::claude_answer;
+use crate::handler::command::core::files::{
+    file_create, file_list, file_open, file_read, file_remove, file_rename, file_write,
+};
 use crate::handler::command::core::outputs::read_html_outputs;
 use crate::handler::command::core::pty::{pty_close, pty_open, pty_resize, pty_write, PtyState};
 use crate::handler::command::core::work_directory::{
@@ -31,6 +34,13 @@ pub fn run() {
             claude_answer,
             extract_zip,
             read_html_outputs,
+            file_list,
+            file_read,
+            file_write,
+            file_create,
+            file_rename,
+            file_remove,
+            file_open,
             workflow_list,
             workflow_create,
             workflow_update,

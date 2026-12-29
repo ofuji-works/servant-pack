@@ -249,7 +249,8 @@ body {
 }
 
 .dock-item-skills,
-.dock-item-settings {
+.dock-item-settings,
+.dock-item-files {
   color: #bdadff;
 }
 
@@ -1456,6 +1457,62 @@ body {
   margin-left: auto;
   border-radius: 50%;
   background-color: #f0d1a0;
+}
+
+/* Behind it, what is see-through in a picture shows as squares. */
+.file-image {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 18px;
+  overflow: auto;
+}
+
+.file-image img {
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  background: repeating-conic-gradient(#ffffff 0% 25%, #dedbe6 0% 50%) 0 0 /
+    16px 16px;
+}
+
+.file-none {
+  margin: auto;
+  padding: 18px;
+}
+
+.file-place {
+  min-width: 0;
+  overflow: hidden;
+  color: #9995b1;
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-roots {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.file-root {
+  height: auto;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #b3aec7;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.file-root[aria-pressed="true"] {
+  border-color: #55436e;
+  background-color: #342b4c;
+  color: #e0cfff;
 }
 
 .ext-file {

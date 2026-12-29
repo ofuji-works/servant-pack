@@ -6,6 +6,7 @@ import flowIcon from "../../assets/skillroom/dock-flow.svg";
 import skillsIcon from "../../assets/skillroom/dock-skills.svg";
 import marketIcon from "../../assets/skillroom/dock-market.svg";
 import settingsIcon from "../../assets/skillroom/dock-settings.svg";
+import filesIcon from "../../assets/skillroom/dock-files.svg";
 import localRuntime from "../../assets/skillroom/local-runtime.svg";
 
 type Props = {
@@ -40,6 +41,12 @@ const ITEMS: DockItem[] = [
     icon: skillsIcon,
     className: "dock-item-skills",
     view: "extensions",
+  },
+  {
+    label: "ファイル",
+    icon: filesIcon,
+    className: "dock-item-files",
+    view: "files",
   },
   { label: "Market", icon: marketIcon, className: "dock-item-market" },
   {

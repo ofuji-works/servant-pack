@@ -6,7 +6,6 @@ import docIcon from "../../assets/skillroom/skill-doc.svg";
 type Props = {
   documents: ExtensionDocument[];
   isUnsaved: (name: string) => boolean;
-  disabled: boolean;
   selected: string;
   onSelect: (name: string) => void;
 };
@@ -14,7 +13,6 @@ type Props = {
 export function ExtensionList({
   documents,
   isUnsaved,
-  disabled,
   selected,
   onSelect,
 }: Props) {
@@ -28,7 +26,6 @@ export function ExtensionList({
             <Button
               variant="plain"
               className="library-row skill-row"
-              disabled={disabled}
               aria-current={name === selected || undefined}
               onClick={() => onSelect(name)}
             >

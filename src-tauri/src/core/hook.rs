@@ -26,7 +26,7 @@ impl CoreHook<'_> {
 
         self.install_claude_template(&app_path)?;
 
-        let connection = database::open(&app_path.join("servantpack.db"))
+        let connection = database::open(&app_path.join(database::FILE_NAME))
             .map_err(|e| format!("failed to open the database: {e}"))?;
         self.app.manage(DatabaseState(Mutex::new(connection)));
 

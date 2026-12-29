@@ -2,25 +2,25 @@ import { useId, useState } from "react";
 import { Input } from "@sun-asterisk/nova";
 import {
   EntryExistsError,
-  createSkillEntry,
+  childOf,
   entryNameProblem,
-  renameSkillEntry,
-} from "../../lib/skillFiles";
-import type { SkillEntry } from "../../lib/skillFiles";
+  parentOf,
+} from "../../lib/files";
+import type { FileEntry, FileTreeStore } from "../../lib/files";
 import { FormDialog } from "../FormDialog";
 
 type NewEntryDialogProps = {
-  skill: string;
+  store: FileTreeStore;
   isDirectory: boolean;
-  // The directory to create it in, "" for the root of the skill.
+  // The directory to create it in, "" for the root.
   parent: string;
   onCreated: (path: string) => void;
   onCancel: () => void;
 };
 
-/** Asks for the name of a new file or directory of a skill, and creates it. */
+/** Asks for the name of a new file or directory, and creates it. */
 export function NewEntryDialog({
-  skill,
+  store,
   isDirectory,
   parent,
   onCreated,
@@ -32,8 +32,8 @@ export function NewEntryDialog({
       title={`${label}を追加`}
       lead={
         parent
-          ? `「${skill}」の「${parent}」フォルダの中に追加します。`
-          : `「${skill}」の直下に追加します。`
+          ? `「${store.name}」の「${parent}」フォルダの中に追加します。`
+          : `「${store.name}」の直下に追加します。`
       }
       summary={
         isDirectory
@@ -44,24 +44,26 @@ export function NewEntryDialog({
       placeholder={isDirectory ? "assets" : "template.html"}
       initial=""
       action="追加"
-      onSubmit={async (name) =>
-        onCreated(await createSkillEntry(skill, parent, name, isDirectory))
-      }
+      onSubmit={async (name) => {
+        const path = childOf(parent, name);
+        await store.create(path, isDirectory);
+        onCreated(path);
+      }}
       onCancel={onCancel}
     />
   );
 }
 
 type RenameDialogProps = {
-  skill: string;
-  entry: SkillEntry;
+  store: FileTreeStore;
+  entry: FileEntry;
   onRenamed: (path: string) => void;
   onCancel: () => void;
 };
 
-/** Asks for a new name for a file or directory of a skill, and renames it. */
+/** Asks for a new name for a file or directory, and renames it. */
 export function RenameDialog({
-  skill,
+  store,
   entry,
   onRenamed,
   onCancel,
@@ -80,9 +82,11 @@ export function RenameDialog({
           : entry.name.lastIndexOf(".")
       }
       action="変更"
-      onSubmit={async (value) =>
-        onRenamed(await renameSkillEntry(skill, entry.path, value))
-      }
+      onSubmit={async (value) => {
+        const path = childOf(parentOf(entry.path), value);
+        await store.rename(entry.path, path);
+        onRenamed(path);
+      }}
       onCancel={onCancel}
     />
   );
@@ -143,7 +147,7 @@ function EntryNameDialog({
 
   return (
     <FormDialog
-      eyebrow="SKILL FILES"
+      eyebrow="FILES"
       title={title}
       lead={lead}
       summary={summary}

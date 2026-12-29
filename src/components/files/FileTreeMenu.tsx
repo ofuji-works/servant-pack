@@ -6,12 +6,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@sun-asterisk/nova";
-import { SKILL_MD } from "../../lib/skillFiles";
-import type { SkillEntry } from "../../lib/skillFiles";
+import type { FileEntry } from "../../lib/files";
 
 export type MenuTarget = {
-  // Null for the skill itself.
-  entry: SkillEntry | null;
+  // Null for the root.
+  entry: FileEntry | null;
   x: number;
   y: number;
 };
@@ -20,6 +19,8 @@ export type MenuAction = "file" | "directory" | "rename" | "delete";
 
 type Props = {
   target: MenuTarget;
+  // Whether the entry must keep its name and place.
+  fixed: boolean;
   onSelect: (action: MenuAction) => void;
   onClose: () => void;
 };
@@ -27,6 +28,7 @@ type Props = {
 /** What a right click on the file tree offers, at the pointer. */
 export function FileTreeMenu({
   target: { entry, x, y },
+  fixed,
   onSelect,
   onClose,
 }: Props) {
@@ -36,10 +38,7 @@ export function FileTreeMenu({
 
   const item = (action: MenuAction, label: string) => (
     <DropdownMenuItem
-      // A skill is none without this file.
-      disabled={
-        entry?.path === SKILL_MD && (action === "rename" || action === "delete")
-      }
+      disabled={fixed && (action === "rename" || action === "delete")}
       onSelect={() => {
         selected.current = true;
         onSelect(action);
@@ -57,7 +56,7 @@ export function FileTreeMenu({
       <DropdownMenuContent
         className="file-tree-menu"
         align="start"
-        aria-label={entry?.name ?? "スキル"}
+        aria-label={entry?.name ?? "ファイル"}
         onContextMenu={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => {
           e.preventDefault();

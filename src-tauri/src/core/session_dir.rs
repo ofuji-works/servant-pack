@@ -8,6 +8,11 @@ use std::path::{Path, PathBuf};
 
 const SESSIONS: &str = "sessions";
 
+/// Returns the directory that has those of all sessions.
+pub fn all(app_dir: &Path) -> PathBuf {
+    app_dir.join(SESSIONS)
+}
+
 /// Returns the directory of a session, which may not exist yet.
 pub fn path(app_dir: &Path, session_id: &str) -> io::Result<PathBuf> {
     // The ID comes from the UI and becomes part of the path.
@@ -17,7 +22,7 @@ pub fn path(app_dir: &Path, session_id: &str) -> io::Result<PathBuf> {
             "invalid session id",
         ));
     }
-    Ok(app_dir.join(SESSIONS).join(session_id))
+    Ok(all(app_dir).join(session_id))
 }
 
 /// Removes the directory of a session that left nothing behind.

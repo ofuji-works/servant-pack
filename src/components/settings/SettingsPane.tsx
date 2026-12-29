@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Tabs, TabsContent } from "@sun-asterisk/nova";
-import { openPath } from "@tauri-apps/plugin-opener";
+import {
+  Badge,
+  Button,
+  IconTrash,
+  Tabs,
+  TabsContent,
+} from "@sun-asterisk/nova";
 import type {
   ExtensionDocument,
   ExtensionKind,
@@ -12,7 +17,6 @@ import {
   importAgent,
   listAgents,
   readAgent,
-  writeAgent,
 } from "../../lib/agents";
 import {
   SkillExistsError,
@@ -21,32 +25,18 @@ import {
   importSkill,
   listSkills,
   readSkill,
-  skillPath,
 } from "../../lib/skills";
-import {
-  SKILL_MD,
-  isWithin,
-  movedPath,
-  readSkillFile,
-  useSkillFile,
-  writeSkillFile,
-} from "../../lib/skillFiles";
+import { SKILL_MD, agentStore, skillStore } from "../../lib/extensionFiles";
 import { parseFrontmatterField } from "../../lib/frontmatter";
-import {
-  draftKey,
-  fileContent,
-  isChanged,
-  newDraft,
-} from "../../lib/drafts";
-import type { Draft, Drafts } from "../../lib/drafts";
+import { draftKey, isChanged, newDraft } from "../../lib/drafts";
+import type { Drafts } from "../../lib/drafts";
 import { IconTabsList } from "../IconTabsList";
 import type { IconTab } from "../IconTabsList";
+import { FileBrowser } from "../files/FileBrowser";
 import { LibraryHeading } from "../home/Library";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ConflictDialog } from "./ConflictDialog";
-import { ExtensionDetail } from "./ExtensionDetail";
 import { ExtensionList } from "./ExtensionList";
-import { FileTree } from "./FileTree";
 import { ImportModal } from "./ImportModal";
 import { NewSkillDialog } from "./NewSkillDialog";
 import agentsOff from "../../assets/skillroom/agent-toggle.svg";
@@ -123,11 +113,6 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [newSkillOpen, setNewSkillOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  // What to ask about the draft on screen.
-  const [question, setQuestion] = useState<"discard" | "overwrite" | null>(
-    null,
-  );
 
   const load = useCallback(async (kind: ExtensionKind) => {
     let next: Documents;
@@ -158,69 +143,13 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
     skill === null
       ? `${selected?.name}.md`
       : (openFiles[skill] ?? SKILL_MD);
-  const [skillFile, setSkillFile] = useSkillFile(skill, path, revision);
-  const file =
-    skill === null && selected
-      ? { content: selected.content, problem: "ファイルを読み込めませんでした" }
-      : skillFile;
-  const key = selected && draftKey(kind, selected.name, path);
-  const draft = key ? drafts[key] : undefined;
-
-  const setDraft = (next: Draft | null) =>
-    onDraftsChange(({ [key]: _, ...rest }) =>
-      next ? { ...rest, [key]: next } : rest,
-    );
+  const version =
+    selected?.content && parseFrontmatterField(selected.content, "version");
 
   const hasUnsaved = (prefix: string) =>
     Object.entries(drafts).some(
       ([key, draft]) => key.startsWith(prefix) && isChanged(draft),
     );
-
-  const save = async (overwrite: boolean) => {
-    if (!draft) return;
-    const { name } = selected;
-    setSaving(true);
-    try {
-      // Claude or another editor may have changed the file in the meantime.
-      const current =
-        skill === null
-          ? await readAgent(name)
-          : (await readSkillFile(skill, path)).content;
-      if (!overwrite && current !== draft.base) {
-        setQuestion("overwrite");
-        return;
-      }
-      const content = fileContent(draft);
-      if (skill === null) await writeAgent(name, content);
-      else {
-        await writeSkillFile(skill, path, content);
-        setSkillFile({ content });
-      }
-      await load(kind);
-      setDraft(null);
-      showToast("success", `「${path}」を保存しました`);
-    } catch (e) {
-      showToast("error", `「${path}」を保存できませんでした: ${String(e)}`);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const openInBrowser = async () => {
-    if (skill === null) return;
-    try {
-      await openPath(await skillPath(skill, path));
-    } catch (e) {
-      console.error("openPath failed", e);
-      showToast("error", "ブラウザで開けませんでした");
-    }
-  };
-
-  const stopEditing = () => {
-    if (!draft) return;
-    if (isChanged(draft)) setQuestion("discard");
-    else setDraft(null);
-  };
 
   const select = (name: string) =>
     setSelectedName((prev) => ({ ...prev, [kind]: name }));
@@ -230,7 +159,7 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
     setDeleting(null);
     try {
       await (kind === "agent" ? deleteAgent(deleting) : deleteSkill(deleting));
-      const prefix = draftKey(kind, deleting);
+      const prefix = draftKey(`${kind}/${deleting}`);
       onDraftsChange((drafts) =>
         Object.fromEntries(
           Object.entries(drafts).filter(([key]) => !key.startsWith(prefix)),
@@ -278,11 +207,12 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
     select(name);
     try {
       // There is hardly anything in it: start writing.
-      const { content } = await readSkillFile(name, SKILL_MD);
+      const store = skillStore(name);
+      const { content } = await store.read(SKILL_MD);
       if (content !== null) {
         onDraftsChange((drafts) => ({
           ...drafts,
-          [draftKey("skill", name, SKILL_MD)]: newDraft(content),
+          [draftKey(store.key, SKILL_MD)]: newDraft(content),
         }));
       }
     } catch (e) {
@@ -316,8 +246,7 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
             ) : (
               <ExtensionList
                 documents={documents}
-                isUnsaved={(name) => hasUnsaved(draftKey(kind, name))}
-                disabled={saving}
+                isUnsaved={(name) => hasUnsaved(draftKey(`${kind}/${name}`))}
                 selected={selected.name}
                 onSelect={select}
               />
@@ -346,87 +275,44 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
         </div>
 
         {selected ? (
-          <ExtensionDetail
+          <FileBrowser
             key={`${kind}/${selected.name}`}
-            name={selected.name}
-            version={
-              selected.content &&
-              parseFrontmatterField(selected.content, "version")
+            label={selected.name}
+            title={
+              <>
+                <h3>{selected.name}</h3>
+                {version && (
+                  <Badge variant="label" className="count-badge">
+                    v{version.replace(/^v/i, "")}
+                  </Badge>
+                )}
+              </>
             }
-            tree={
-              skill !== null && (
-                <FileTree
-                  skill={skill}
-                  revision={revision}
-                  openFile={path}
-                  isUnsaved={(path) => {
-                    const draft = drafts[draftKey(kind, skill, path)];
-                    return draft !== undefined && isChanged(draft);
-                  }}
-                  disabled={saving}
-                  onOpen={(path) =>
-                    setOpenFiles((prev) => ({ ...prev, [skill]: path }))
-                  }
-                  onCreated={(path, isDirectory) => {
-                    setRevision((n) => n + 1);
-                    if (isDirectory) return;
-                    // An empty file has nothing to show: start writing.
-                    onDraftsChange((drafts) => ({
-                      [draftKey(kind, skill, path)]: newDraft(""),
-                      ...drafts,
-                    }));
-                    setOpenFiles((prev) => ({ ...prev, [skill]: path }));
-                  }}
-                  onRenamed={(from, to) => {
-                    setRevision((n) => n + 1);
-                    // Unsaved text moves along with its file.
-                    const [old, next] = [from, to].map((path) =>
-                      draftKey(kind, skill, path),
-                    );
-                    onDraftsChange((drafts) =>
-                      Object.fromEntries(
-                        Object.entries(drafts).map(([key, draft]) => [
-                          movedPath(key, old, next),
-                          draft,
-                        ]),
-                      ),
-                    );
-                    setOpenFiles((prev) => ({
-                      ...prev,
-                      [skill]: movedPath(path, from, to),
-                    }));
-                  }}
-                  onDeleted={(deleted) => {
-                    setRevision((n) => n + 1);
-                    const old = draftKey(kind, skill, deleted);
-                    onDraftsChange((drafts) =>
-                      Object.fromEntries(
-                        Object.entries(drafts).filter(
-                          ([key]) => !isWithin(key, old),
-                        ),
-                      ),
-                    );
-                    if (isWithin(path, deleted)) {
-                      setOpenFiles(({ [skill]: _, ...rest }) => rest);
-                    }
-                  }}
-                />
-              )
+            actions={
+              <Button
+                variant="plain"
+                className="wf-button wf-button-danger"
+                onClick={() => setDeleting(selected.name)}
+              >
+                <IconTrash />
+                削除
+              </Button>
+            }
+            store={
+              skill === null ? agentStore(selected.name) : skillStore(skill)
             }
             path={path}
-            file={file}
-            draft={draft ?? null}
-            locked={saving || question !== null}
-            onEdit={() =>
-              file &&
-              file.content !== null &&
-              setDraft(newDraft(file.content))
+            onOpen={(path) =>
+              skill !== null &&
+              setOpenFiles(({ [skill]: _, ...rest }) =>
+                path === null ? rest : { ...rest, [skill]: path },
+              )
             }
-            onChange={(text) => draft && setDraft({ ...draft, text })}
-            onSave={() => save(false)}
-            onCancel={stopEditing}
-            onOpenInBrowser={openInBrowser}
-            onDelete={() => setDeleting(selected.name)}
+            revision={revision}
+            // Also reads the list again, which shows the descriptions.
+            onFilesChange={() => load(kind)}
+            drafts={drafts}
+            onDraftsChange={onDraftsChange}
           />
         ) : (
           <section className="wf-panel ext-detail ext-detail-empty">
@@ -460,32 +346,6 @@ export function SettingsPane({ drafts, onDraftsChange }: Props) {
           action="削除"
           onConfirm={confirmDelete}
           onCancel={() => setDeleting(null)}
-        />
-      )}
-
-      {question === "discard" && (
-        <ConfirmDialog
-          title="編集内容を破棄しますか？"
-          description="保存していない変更は失われます。"
-          action="破棄"
-          onConfirm={() => {
-            setQuestion(null);
-            setDraft(null);
-          }}
-          onCancel={() => setQuestion(null)}
-        />
-      )}
-
-      {question === "overwrite" && (
-        <ConfirmDialog
-          title="ファイルが別の場所で変更されています"
-          description="編集を始めた後に、アプリの外か Claude が変更しました。上書きすると、その変更は失われます。"
-          action="上書き"
-          onConfirm={() => {
-            setQuestion(null);
-            void save(true);
-          }}
-          onCancel={() => setQuestion(null)}
         />
       )}
 

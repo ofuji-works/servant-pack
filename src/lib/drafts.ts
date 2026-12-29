@@ -1,6 +1,4 @@
-import type { ExtensionKind } from "../types/extension";
-
-/** A file of a skill or an agent while it is being edited. */
+/** A file while it is being edited. */
 export type Draft = {
   // The file as it was when the editing began.
   base: string;
@@ -10,13 +8,9 @@ export type Draft = {
 
 export type Drafts = Record<string, Draft>;
 
-/** Without a `path`, what the keys of all files of the extension start with. */
-export function draftKey(
-  kind: ExtensionKind,
-  name: string,
-  path = "",
-): string {
-  return `${kind}/${name}/${path}`;
+/** Without a `path`, what the keys of all files of the store start with. */
+export function draftKey(storeKey: string, path = ""): string {
+  return `${storeKey}/${path}`;
 }
 
 export function newDraft(content: string): Draft {

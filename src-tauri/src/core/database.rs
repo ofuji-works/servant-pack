@@ -5,6 +5,9 @@ use std::sync::Mutex;
 
 use rusqlite::{Connection, TransactionBehavior};
 
+/// What it is called in the directory of the app.
+pub const FILE_NAME: &str = "servantpack.db";
+
 /// The open database, shared by the commands.
 pub struct DatabaseState(pub Mutex<Connection>);
 
