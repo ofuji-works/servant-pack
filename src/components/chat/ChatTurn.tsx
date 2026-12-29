@@ -54,7 +54,7 @@ function Answer({ run }: { run: ClaudeRun }) {
           <Activities run={run} />
           <p className="chat-note">
             {run.requests.length > 0
-              ? "Claude が回答を待っています。下の欄で答えると、続きを進めます。"
+              ? "Claude からの確認に答えると、続きを進めます。"
               : "Claude が確認を求めています。ターミナルで回答してください。"}
           </p>
         </>

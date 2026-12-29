@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { FormEvent, KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent } from "react";
 import {
   Button,
   Checkbox,
@@ -21,6 +21,7 @@ import type {
   Question,
 } from "../../lib/claudeRequest";
 import { toolLabel } from "../../lib/claudeRun";
+import { FormDialog } from "../FormDialog";
 
 const OTHER = "other";
 
@@ -32,56 +33,62 @@ type Props = {
   onDraftChange: (draft: AnswerDraft) => void;
   onAnswer: (answer: Answer) => void;
   onInterrupt: () => void;
+  // Puts the answer off; Claude Code goes on waiting.
+  onClose: () => void;
 };
 
 /** Lets the user answer what Claude Code asks, instead of in the terminal. */
-export function RequestCard({
+export function RequestDialog({
   request,
   waiting,
   draft,
   onDraftChange,
   onAnswer,
   onInterrupt,
+  onClose,
 }: Props) {
-  const note = waiting > 0 ? `ほかに${waiting}件` : null;
+  const common = {
+    className: "request-dialog",
+    unexpected: true,
+    summary: waiting > 0 ? `ほかに${waiting}件あります` : "",
+    error: null,
+    busy: false,
+    cancelLabel: "あとで答える",
+    onCancel: onClose,
+  };
 
   if (request.kind === "permission") {
     const { description } = request.input;
     const what = toolLabel(request.toolName);
     return (
-      <Frame
+      <FormDialog
+        {...common}
+        eyebrow="PERMISSION"
         title="Claude が許可を求めています"
-        note={note}
+        lead="内容を確認して、実行してよいか選んでください。"
+        action="許可"
+        ready
         onSubmit={() => onAnswer(answerPermission(true, what))}
-        actions={
-          <>
-            <Button
-              type="button"
-              variant="plain"
-              className="wf-button wf-button-danger"
-              onClick={() => onAnswer(answerPermission(false, what))}
-            >
-              許可しない
-            </Button>
-            <Button
-              type="submit"
-              variant="plain"
-              className="wf-button-primary"
-            >
-              許可
-            </Button>
-          </>
+        extraAction={
+          <Button
+            type="button"
+            variant="plain"
+            className="wf-button wf-button-danger"
+            onClick={() => onAnswer(answerPermission(false, what))}
+          >
+            許可しない
+          </Button>
         }
       >
-        <p className="chat-request-question">{what}</p>
+        <p className="request-question">{what}</p>
         {typeof description === "string" && <p>{description}</p>}
         {requestFields(request.input).map(({ key, label, value }) => (
-          <div key={key} className="chat-request-field">
+          <div key={key} className="request-field">
             <p>{label}</p>
             <pre>{value}</pre>
           </div>
         ))}
-      </Frame>
+      </FormDialog>
     );
   }
 
@@ -90,29 +97,23 @@ export function RequestCard({
     draft?.requestId === request.id ? draft.choices : noChoices(questions);
   const answer = answerQuestions(request, choices);
   return (
-    <Frame
+    <FormDialog
+      {...common}
+      eyebrow="QUESTION"
       title="Claude からの質問"
-      note={note}
+      lead="答えると、Claude が続きを進めます。"
+      action="回答する"
+      ready={answer !== null}
       onSubmit={() => answer && onAnswer(answer)}
-      actions={
-        <>
-          <Button
-            type="button"
-            variant="plain"
-            className="wf-button"
-            onClick={onInterrupt}
-          >
-            中断
-          </Button>
-          <Button
-            type="submit"
-            variant="plain"
-            className="wf-button-primary"
-            disabled={!answer}
-          >
-            回答する
-          </Button>
-        </>
+      extraAction={
+        <Button
+          type="button"
+          variant="plain"
+          className="wf-button wf-button-danger"
+          onClick={onInterrupt}
+        >
+          中断
+        </Button>
       }
     >
       {questions.map((question, index) => (
@@ -128,39 +129,7 @@ export function RequestCard({
           }
         />
       ))}
-    </Frame>
-  );
-}
-
-type FrameProps = {
-  title: string;
-  note: string | null;
-  onSubmit: () => void;
-  actions: ReactNode;
-  children: ReactNode;
-};
-
-function Frame({ title, note, onSubmit, actions, children }: FrameProps) {
-  const titleId = useId();
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    onSubmit();
-  };
-  return (
-    <form
-      className="chat-request"
-      aria-labelledby={titleId}
-      onSubmit={submit}
-    >
-      <header>
-        <h3 id={titleId}>{title}</h3>
-        {note && <span>{note}</span>}
-      </header>
-      <div className="chat-request-body" tabIndex={0}>
-        {children}
-      </div>
-      <footer>{actions}</footer>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -205,7 +174,7 @@ function QuestionField({ question, choice, onChange }: QuestionFieldProps) {
       {options.map(({ label, description }, index) => {
         const inputId = `${id}-${index}`;
         return (
-          <div key={index} className="chat-option">
+          <div key={index} className="request-option">
             {multiSelect ? (
               <Checkbox
                 id={inputId}
@@ -222,7 +191,7 @@ function QuestionField({ question, choice, onChange }: QuestionFieldProps) {
           </div>
         );
       })}
-      <div className="chat-option">
+      <div className="request-option">
         {multiSelect ? (
           <Checkbox
             id={`${id}-other`}
@@ -249,8 +218,8 @@ function QuestionField({ question, choice, onChange }: QuestionFieldProps) {
   );
 
   return (
-    <section className="chat-question" aria-labelledby={`${id}-question`}>
-      <p id={`${id}-question`} className="chat-request-question">
+    <section className="request-item" aria-labelledby={`${id}-question`}>
+      <p id={`${id}-question`} className="request-question">
         <span>
           {[question.header, multiSelect && "複数選択可"]
             .filter(Boolean)
@@ -260,7 +229,7 @@ function QuestionField({ question, choice, onChange }: QuestionFieldProps) {
       </p>
       {multiSelect ? (
         <div
-          className="chat-options"
+          className="request-options"
           role="group"
           aria-labelledby={`${id}-question`}
         >
@@ -268,7 +237,7 @@ function QuestionField({ question, choice, onChange }: QuestionFieldProps) {
         </div>
       ) : (
         <RadioGroup
-          className="chat-options"
+          className="request-options"
           aria-labelledby={`${id}-question`}
           value={choice.other ? OTHER : `${choice.picked[0] ?? ""}`}
           onValueChange={select}

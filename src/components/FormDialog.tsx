@@ -21,6 +21,12 @@ type Props = {
   action: string;
   ready: boolean;
   busy: boolean;
+  // What the button that closes the dialog says.
+  cancelLabel?: string;
+  className?: string;
+  // For a dialog that opens by itself: what the user is typing just then must
+  // not press or fill in anything.
+  unexpected?: boolean;
   // Another way to go ahead, before the usual buttons.
   extraAction?: ReactNode;
   onSubmit: () => void;
@@ -38,6 +44,9 @@ export function FormDialog({
   action,
   ready,
   busy,
+  cancelLabel = "キャンセル",
+  className = "",
+  unexpected = false,
   extraAction,
   onSubmit,
   onCancel,
@@ -51,9 +60,14 @@ export function FormDialog({
   return (
     <Modal open onOpenChange={(open) => !open && !busy && onCancel()}>
       <ModalContent
-        className="wf-builder form-dialog"
+        className={`wf-builder form-dialog ${className}`}
         // A stray click must not throw the input away.
         onInteractOutside={(e) => e.preventDefault()}
+        onOpenAutoFocus={(e) => {
+          if (!unexpected) return;
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
         onEscapeKeyDown={(e) => e.isComposing && e.preventDefault()}
       >
         <form onSubmit={submit}>
@@ -90,7 +104,7 @@ export function FormDialog({
                   className="wf-button"
                   disabled={busy}
                 >
-                  キャンセル
+                  {cancelLabel}
                 </Button>
               </ModalClose>
               <Button

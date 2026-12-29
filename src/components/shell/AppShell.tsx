@@ -9,6 +9,7 @@ import { useWorkflows } from "../../lib/workflows";
 import type { Workflow, WorkflowDraft } from "../../lib/workflows";
 import type { AppView } from "../../types/view";
 import { ChatPanel } from "../chat/ChatPanel";
+import { RequestDialog } from "../chat/RequestDialog";
 import { HomeView } from "../home/HomeView";
 import { SkillLibrary, WorkflowLibrary } from "../home/Library";
 import { RunOutput } from "../run/RunOutput";
@@ -48,9 +49,19 @@ export function AppShell() {
   // Kept here so that a finished run does not turn green again on every visit.
   const [settledRunIds, setSettledRunIds] = useState<string[]>([]);
 
-  // An open file covers the particles that tell how a run is going.
+  // The requests that the user wants to answer later.
+  const [deferredIds, setDeferredIds] = useState<number[]>([]);
+  const request = run?.requests[0];
+  const deferred = request !== undefined && deferredIds.includes(request.id);
+  const defer = (id: number) => setDeferredIds((prev) => [...prev, id]);
+  const openRequest = () =>
+    setDeferredIds((prev) => prev.filter((id) => id !== request?.id));
+
+  // An open file covers the particles that tell how a run is going, and only
+  // the chat offers to open a request again.
   const runOnScreen =
     view === "home" &&
+    (!deferred || active.tab === "chat") &&
     (active.terminalOpen || !active.openFile || !isRunning(run));
 
   const openFile = (path: string | null) =>
@@ -70,6 +81,7 @@ export function AppShell() {
 
   const openRun = () => {
     if (isRunning(run)) sessions.update({ openFile: null });
+    openRequest();
     setView("home");
   };
 
@@ -97,6 +109,7 @@ export function AppShell() {
   const answerRequest = (requestId: number, answer: Answer) =>
     sessions.answer(requestId, answer).catch((e) => {
       console.error("claude_answer failed", e);
+      defer(requestId);
       sessions.update({ terminalOpen: true });
       showToast("error", "回答を送れませんでした。ターミナルで答えてください");
     });
@@ -199,11 +212,7 @@ export function AppShell() {
                       onDraftChange={(draft) => sessions.update({ draft })}
                       pending={active.sent}
                       onSend={sendMessage}
-                      answerDraft={active.answerDraft}
-                      onAnswerDraftChange={(answerDraft) =>
-                        sessions.update({ answerDraft })
-                      }
-                      onAnswer={answerRequest}
+                      onOpenRequest={openRequest}
                       onInterrupt={sessions.interrupt}
                     />
                   ),
@@ -254,6 +263,19 @@ export function AppShell() {
           onSelect={sessions.activate}
           onAdd={sessions.add}
           onClose={sessions.close}
+        />
+      )}
+      {/* Elsewhere it would interrupt other work; the header leads to it. */}
+      {run && request && !deferred && view === "home" && !editing && (
+        <RequestDialog
+          key={request.id}
+          request={request}
+          waiting={run.requests.length - 1}
+          draft={active.answerDraft}
+          onDraftChange={(answerDraft) => sessions.update({ answerDraft })}
+          onAnswer={(answer) => answerRequest(request.id, answer)}
+          onInterrupt={sessions.interrupt}
+          onClose={() => defer(request.id)}
         />
       )}
       {editing && (
